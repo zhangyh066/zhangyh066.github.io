@@ -221,22 +221,6 @@ html[lang="en"] h2, html[lang="en"] .hero-deck { letter-spacing: -.025em; }
 .action { transform-box: fill-box; transform-origin: center; transition: transform 300ms ease; }
 .project-card:hover .action { transform: translateY(-3px); }
 
-.recent-projects { margin-top: 68px; }
-.recent-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 30px; margin-bottom: 20px; }
-.recent-heading h3 { font-size: 26px; line-height: 1.5; }
-.recent-heading p { color: var(--muted); font-size: 12px; }
-.recent-list { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
-.recent-list li { border-top: 1px solid var(--line); }
-.recent-item { display: grid; grid-template-columns: 220px minmax(0, 1fr) 24px; gap: 25px; align-items: start; padding: 23px 0; text-decoration: none; }
-.recent-name { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-.recent-name h4 { margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 500; line-height: 1.5; transition: color 180ms ease; }
-.recent-name time { flex: 0 0 auto; color: var(--muted); font-family: var(--mono); font-size: 10px; }
-.recent-description p { color: var(--muted); font-size: 13px; line-height: 1.9; }
-.recent-tools { display: block; margin-top: 8px; color: var(--muted); font-family: var(--mono); font-size: 10px; line-height: 1.8; }
-.recent-arrow { padding-top: 2px; font-size: 19px; transition: transform 180ms ease; }
-.recent-item:hover .recent-name h4 { color: var(--clay); }
-.recent-item:hover .recent-arrow { transform: translate(2px, -2px); }
-
 .learning-section { color: var(--ink); background: var(--oat); border-top: 1px solid #c9bfb0; border-bottom: 1px solid #c9bfb0; }
 .learning-section .section { padding-top: 94px; padding-bottom: 105px; }
 .learning-section .section-label span { color: #625a4e; }
@@ -369,11 +353,6 @@ html[lang="en"] h2, html[lang="en"] .hero-deck { letter-spacing: -.025em; }
   .project-copy h3 { font-size: 24px; }
   .project-copy > p { min-height: 0; }
   .project-meta { margin-top: 20px; }
-  .recent-projects { margin-top: 52px; }
-  .recent-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .recent-item { grid-template-columns: minmax(0, 1fr) 22px; gap: 10px 15px; }
-  .recent-description { grid-column: 1 / -1; }
-  .recent-arrow { grid-column: 2; grid-row: 1; }
   .learning-section .section { padding-top: 73px; padding-bottom: 78px; }
   .learning-layout { grid-template-columns: 1fr; gap: 51px; }
   .education-entry { margin-top: 35px; }
