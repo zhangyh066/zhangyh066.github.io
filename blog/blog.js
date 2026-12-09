@@ -1,16 +1,32 @@
+const root = document.documentElement;
 const menuToggle = document.getElementById('menu-toggle');
 const navigation = document.getElementById('main-nav');
+const languageToggle = document.getElementById('language-toggle');
+const languageLabel = document.getElementById('language-label');
+
+let language = root.lang === 'zh-CN' ? 'zh' : 'en';
+if (languageToggle && languageLabel) {
+  try {
+    const requested = new URLSearchParams(location.search).get('lang');
+    const saved = localStorage.getItem('julian-journal-language');
+    language = ['zh', 'en'].includes(requested) ? requested : (saved === 'zh' ? 'zh' : 'en');
+  } catch (_) {}
+}
 
 function closeMenu() {
   if (!menuToggle || !navigation) return;
   navigation.classList.remove('is-open');
   menuToggle.setAttribute('aria-expanded', 'false');
+  menuToggle.setAttribute('aria-label', language === 'zh' ? '打开导航' : 'Open navigation');
 }
 
 if (menuToggle && navigation) {
   menuToggle.addEventListener('click', () => {
     const open = navigation.classList.toggle('is-open');
     menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open
+      ? (language === 'zh' ? '关闭导航' : 'Close navigation')
+      : (language === 'zh' ? '打开导航' : 'Open navigation'));
   });
   navigation.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu));
   document.addEventListener('keydown', (event) => {
@@ -22,6 +38,41 @@ if (menuToggle && navigation) {
   document.addEventListener('click', (event) => {
     if (!navigation.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
+}
+
+function setLanguage(nextLanguage, updateUrl = false) {
+  language = nextLanguage;
+  root.lang = language === 'zh' ? 'zh-CN' : 'en';
+  document.querySelectorAll('[data-zh][data-en]').forEach((element) => {
+    element.textContent = element.dataset[language];
+  });
+  document.querySelectorAll('[data-label-zh][data-label-en]').forEach((element) => {
+    element.setAttribute('aria-label', element.dataset[`label${language === 'zh' ? 'Zh' : 'En'}`]);
+  });
+  document.querySelectorAll('[data-href-zh][data-href-en]').forEach((element) => {
+    element.setAttribute('href', element.dataset[`href${language === 'zh' ? 'Zh' : 'En'}`]);
+  });
+  languageLabel.textContent = language === 'zh' ? 'EN' : 'ZH';
+  languageToggle.setAttribute('aria-label', language === 'zh' ? 'Switch to English' : 'Switch to Chinese');
+  document.title = language === 'zh' ? '工作笔记 · Julian Zhang' : 'Field notes · Julian Zhang';
+  const description = document.querySelector('meta[name="description"]');
+  description.setAttribute('content', language === 'zh'
+    ? 'Julian Zhang 的技术博客：记录金融数据、轻量模型与 Agent 项目中的真实实验、失败方案和复现路径。'
+    : 'Julian Zhang’s field notes on financial data, small models and agents: real experiments, failed attempts and reproducible paths.');
+  try { localStorage.setItem('julian-journal-language', language); } catch (_) {}
+  if (updateUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set('lang', language);
+    history.replaceState(null, '', url);
+  }
+  closeMenu();
+}
+
+if (languageToggle && languageLabel) {
+  languageToggle.addEventListener('click', () => {
+    setLanguage(language === 'zh' ? 'en' : 'zh', true);
+  });
+  setLanguage(language);
 }
 
 document.querySelectorAll('[data-year]').forEach((element) => {

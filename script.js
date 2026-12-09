@@ -52,6 +52,9 @@ function setLanguage(nextLanguage, updateUrl = false) {
   document.querySelectorAll('[data-alt-zh][data-alt-en]').forEach((element) => {
     element.setAttribute('alt', element.dataset[`alt${language === 'zh' ? 'Zh' : 'En'}`]);
   });
+  document.querySelectorAll('[data-href-zh][data-href-en]').forEach((element) => {
+    element.setAttribute('href', element.dataset[`href${language === 'zh' ? 'Zh' : 'En'}`]);
+  });
   languageLabel.textContent = language === 'zh' ? 'EN' : 'ZH';
   languageToggle.setAttribute('aria-label', language === 'zh' ? 'Switch to English' : 'Switch to Chinese');
   document.title = language === 'zh' ? 'Julian Zhang · 个人主页' : 'Julian Zhang · Personal homepage';

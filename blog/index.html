@@ -1,52 +1,52 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Julian Zhang 的技术博客：记录金融数据、轻量模型与 Agent 项目中的真实实验、失败方案和复现路径。">
+  <meta name="description" content="Julian Zhang’s field notes on financial data, small models and agents: real experiments, failed attempts and reproducible paths.">
   <meta name="theme-color" content="#f7f5ef">
-  <title>工作笔记 · Julian Zhang</title>
+  <title>Field notes · Julian Zhang</title>
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css?v=journal-5">
   <link rel="stylesheet" href="blog.css?v=1">
   <script>document.documentElement.classList.add('js');</script>
-  <script src="blog.js?v=2" defer></script>
+  <script src="blog.js?v=3" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main" data-zh="跳到主要内容" data-en="Skip to content">Skip to content</a>
   <header class="site-header">
-    <a class="wordmark" href="../index.html" aria-label="返回个人主页">Julian Zhang</a>
-    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav">
+    <a class="wordmark" href="../index.html" aria-label="Back to personal homepage" data-label-zh="返回个人主页" data-label-en="Back to personal homepage">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav">
       <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg>
     </button>
-    <nav class="main-nav" id="main-nav" aria-label="主要导航">
-      <a href="../index.html#about">关于</a>
-      <a href="../index.html#projects">项目</a>
-      <a class="is-current" href="./" aria-current="page">博客</a>
-      <a href="../index.html#reading">阅读</a>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation" data-label-zh="主要导航" data-label-en="Main navigation">
+      <a href="../index.html#about" data-zh="关于" data-en="About">About</a>
+      <a href="../index.html#projects" data-zh="项目" data-en="Projects">Projects</a>
+      <a class="is-current" href="./" aria-current="page" data-zh="博客" data-en="Blog">Blog</a>
+      <a href="../index.html#reading" data-zh="阅读" data-en="Reading">Reading</a>
       <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Switch to Chinese"><span id="language-label">ZH</span></button>
   </header>
 
   <main class="blog-main" id="main">
     <section class="blog-masthead" aria-labelledby="blog-title">
       <div class="blog-overline"><span>JULIAN'S FIELD NOTES</span><span>EST. 2026 · FINANCE × AI</span></div>
-      <h1 id="blog-title">工作笔记<span style="color:var(--clay)">。</span></h1>
+      <h1 id="blog-title"><span data-zh="工作笔记" data-en="Field notes">Field notes</span><span style="color:var(--clay)">.</span></h1>
       <div class="blog-lede">
-        <p>把一个问题做透，再把过程写清楚。<br>证据比声势重要，失败也属于结果。</p>
-        <span>这里记录轻量模型、金融数据与 Agent 项目的真实实验。你会看到可复现的命令、评测口径，也会看到那些没有奏效、但值得下次绕开的方案。</span>
+        <p data-zh="把一个问题做透，再把过程写清楚。证据比声势重要，失败也属于结果。" data-en="Work through one question, then write the process clearly. Evidence matters more than noise. Failure is part of the result.">Work through one question, then write the process clearly. Evidence matters more than noise. Failure is part of the result.</p>
+        <span data-zh="这里记录轻量模型、金融数据与 Agent 项目的真实实验。你会看到可复现的命令、评测口径，也会看到那些没有奏效、但值得下次绕开的方案。" data-en="Real experiments with small models, financial data and agents. Reproducible commands and evaluation context, alongside the ideas that did not work and are worth avoiding next time.">Real experiments with small models, financial data and agents. Reproducible commands and evaluation context, alongside the ideas that did not work and are worth avoiding next time.</span>
       </div>
     </section>
 
     <div class="latest-label">LATEST ENTRY · 001</div>
     <article class="blog-feature reveal">
       <div class="blog-feature-copy">
-        <div class="post-meta"><time datetime="2026-12-09">2026.12.09</time><span>SMALL MODELS</span><span>约 12 分钟</span></div>
-        <h2><a href="fincuge-tiny-4gb/">别先换显卡：我用 GTX 1650 4GB 微调了一个中文金融小模型</a></h2>
-        <p>一张消费级显卡、一个 0.6B 基座、三个窄任务。答案-only loss 为什么比盲目量化更有用？分类为什么不该写成开放式生成？还有那些让分数不升反降的实验。</p>
+        <div class="post-meta"><time datetime="2026-12-09">2026.12.09</time><span>SMALL MODELS</span><span data-zh="约 12 分钟" data-en="12 min read">12 min read</span></div>
+        <h2><a href="fincuge-tiny-4gb/en.html" data-href-zh="fincuge-tiny-4gb/" data-href-en="fincuge-tiny-4gb/en.html" data-zh="别先换显卡：我用 GTX 1650 4GB 微调了一个中文金融小模型" data-en="A 4GB GPU is enough—if the problem is narrow enough">A 4GB GPU is enough—if the problem is narrow enough</a></h2>
+        <p data-zh="一张消费级显卡、一个 0.6B 基座、三个窄任务。答案-only loss 为什么比盲目量化更有用？分类为什么不该写成开放式生成？还有那些让分数不升反降的实验。" data-en="One consumer GPU, a 0.6B base model and three narrow tasks. Why answer-only loss beat blind quantization, why classifiers should not write essays, and the experiments that made scores worse.">One consumer GPU, a 0.6B base model and three narrow tasks. Why answer-only loss beat blind quantization, why classifiers should not write essays, and the experiments that made scores worse.</p>
         <div class="post-tags"><span>QWEN3</span><span>LORA</span><span>FINCUGE</span><span>REPRODUCTION</span></div>
-        <a class="read-note" href="fincuge-tiny-4gb/">阅读中文全文 →</a>
-        <a class="read-note" href="fincuge-tiny-4gb/en.html" style="margin-left:18px">English version ↗</a>
+        <a class="read-note" href="fincuge-tiny-4gb/en.html" data-href-zh="fincuge-tiny-4gb/" data-href-en="fincuge-tiny-4gb/en.html" data-zh="阅读中文全文 →" data-en="Read the English field note →">Read the English field note →</a>
       </div>
       <div class="blog-feature-art" aria-hidden="true">
         <div class="big-four">4GB<small>VRAM IS THE CONSTRAINT</small></div>
@@ -57,24 +57,24 @@
       </div>
     </article>
     <div class="blog-metrics reveal">
-      <div><strong>0.6B</strong><span>Qwen3 基座模型</span></div>
-      <div><strong>3</strong><span>中文金融 NLP 任务</span></div>
-      <div><strong>1.55GB</strong><span>实测训练峰值显存</span></div>
+      <div><strong>0.6B</strong><span data-zh="Qwen3 基座模型" data-en="Qwen3 base model">Qwen3 base model</span></div>
+      <div><strong>3</strong><span data-zh="中文金融 NLP 任务" data-en="Chinese financial NLP tasks">Chinese financial NLP tasks</span></div>
+      <div><strong>1.55GB</strong><span data-zh="实测训练峰值显存" data-en="Measured peak training VRAM">Measured peak training VRAM</span></div>
     </div>
 
     <div class="blog-principles">
-      <section class="reveal"><span>01 / EVIDENCE</span><h2>数字要带口径</h2><p>样本来自哪里、怎样判分、能否横向比较，和准确率本身一起写出来。</p></section>
-      <section class="reveal"><span>02 / FAILURE</span><h2>失败不藏起来</h2><p>负收益方案、误判案例和没有复现的猜想，都是下一次实验的地图。</p></section>
-      <section class="reveal"><span>03 / REPRODUCTION</span><h2>读到就能动手</h2><p>代码、权重和最小路径一起交付。这里的模型权重走 GitHub Release，不依赖 Hugging Face。</p></section>
+      <section class="reveal"><span>01 / EVIDENCE</span><h2 data-zh="数字要带口径" data-en="Numbers need context">Numbers need context</h2><p data-zh="样本来自哪里、怎样判分、能否横向比较，和准确率本身一起写出来。" data-en="Where the samples came from, how they were scored and whether comparisons are valid—reported alongside the accuracy.">Where the samples came from, how they were scored and whether comparisons are valid—reported alongside the accuracy.</p></section>
+      <section class="reveal"><span>02 / FAILURE</span><h2 data-zh="失败不藏起来" data-en="Failure stays visible">Failure stays visible</h2><p data-zh="负收益方案、误判案例和没有复现的猜想，都是下一次实验的地图。" data-en="Negative results, mistakes and unreproduced hypotheses are maps for the next experiment.">Negative results, mistakes and unreproduced hypotheses are maps for the next experiment.</p></section>
+      <section class="reveal"><span>03 / REPRODUCTION</span><h2 data-zh="读到就能动手" data-en="Read, then run">Read, then run</h2><p data-zh="代码、权重和最小路径一起交付。这里的模型权重走 GitHub Release，不依赖 Hugging Face。" data-en="Code, weights and the shortest path ship together. Model adapters use GitHub Releases here, not Hugging Face.">Code, weights and the shortest path ship together. Model adapters use GitHub Releases here, not Hugging Face.</p></section>
     </div>
-    <p class="blog-endnote">目前只写一篇，先写深一点。下一篇，仍在实验里。</p>
+    <p class="blog-endnote" data-zh="目前只写一篇，先写深一点。下一篇，仍在实验里。" data-en="One article for now, written with care. The next one is still in the lab.">One article for now, written with care. The next one is still in the lab.</p>
   </main>
 
   <footer class="site-footer">
     <div class="footer-bottom" style="margin-top:0">
       <span>© <span data-year>2026</span> Julian Zhang</span>
       <a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a>
-      <a href="../index.html">返回个人主页 ↑</a>
+      <a href="../index.html" data-zh="返回个人主页 ↑" data-en="Back to homepage ↑">Back to homepage ↑</a>
     </div>
   </footer>
 </body>
