@@ -34,6 +34,11 @@
 .blog-principles span { color: var(--clay); font-family: var(--mono); font-size: 10px; }
 .blog-principles h2 { margin-top: 13px; font-size: 23px; }
 .blog-principles p { margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.9; }
+.home-fiction { display: flex; align-items: center; justify-content: space-between; gap: 35px; margin-top: 70px; padding: 35px 40px; color: #e8e2d7; background: #17282d; }
+.home-fiction-kicker { color: #91a8ab; font-family: var(--mono); font-size: 9px; letter-spacing: .1em; }
+.home-fiction h2 { margin-top: 8px; font-size: 36px; }
+.home-fiction p { margin-top: 9px; color: #b9c5c5; font-size: 12px; line-height: 1.9; }
+.home-fiction > a { flex: 0 0 auto; font-size: 12px; }
 .blog-endnote { margin-top: 65px; color: var(--muted); font-family: var(--serif); font-size: 14px; text-align: center; }
 
 .article-main { max-width: 1180px; margin: 0 auto; padding: 70px 36px 110px; }
@@ -124,6 +129,7 @@
   .blog-metrics strong { font-size: 23px; }
   .blog-metrics span { font-size: 9px; }
   .blog-principles { grid-template-columns: 1fr; gap: 30px; margin-top: 60px; }
+  .home-fiction { align-items: flex-start; flex-direction: column; padding: 27px 24px; }
   .article-hero h1 { font-size: 39px; }
   .article-subtitle { font-size: 17px; }
   .article-layout { margin-top: 35px; }

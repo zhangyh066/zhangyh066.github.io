@@ -54,11 +54,13 @@ function setLanguage(nextLanguage, updateUrl = false) {
   });
   languageLabel.textContent = language === 'zh' ? 'EN' : 'ZH';
   languageToggle.setAttribute('aria-label', language === 'zh' ? 'Switch to English' : 'Switch to Chinese');
-  document.title = language === 'zh' ? '工作笔记 · Julian Zhang' : 'Field notes · Julian Zhang';
+  document.title = document.body.dataset[`title${language === 'zh' ? 'Zh' : 'En'}`]
+    || (language === 'zh' ? '工作笔记 · Julian Zhang' : 'Field notes · Julian Zhang');
   const description = document.querySelector('meta[name="description"]');
-  description.setAttribute('content', language === 'zh'
-    ? 'Julian Zhang 的技术博客：记录金融数据、轻量模型与 Agent 项目中的真实实验、失败方案和复现路径。'
-    : 'Julian Zhang’s field notes on financial data, small models and agents: real experiments, failed attempts and reproducible paths.');
+  description.setAttribute('content', document.body.dataset[`description${language === 'zh' ? 'Zh' : 'En'}`]
+    || (language === 'zh'
+      ? 'Julian Zhang 的技术博客：记录金融数据、轻量模型与 Agent 项目中的真实实验、失败方案和复现路径。'
+      : 'Julian Zhang’s field notes on financial data, small models and agents: real experiments, failed attempts and reproducible paths.'));
   try { localStorage.setItem('julian-journal-language', language); } catch (_) {}
   if (updateUrl) {
     const url = new URL(location.href);

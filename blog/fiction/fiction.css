@@ -1,0 +1,71 @@
+@charset "UTF-8";
+
+.fiction-main { max-width: 1080px; margin: 0 auto; padding: 80px 36px 110px; }
+.fiction-hero { padding-bottom: 52px; border-bottom: 1px solid var(--ink); }
+.fiction-hero h1 { margin-top: 25px; font-size: clamp(62px, 8vw, 104px); line-height: 1.15; letter-spacing: -.04em; }
+.fiction-hero > p:last-child { max-width: 620px; margin-top: 26px; color: var(--muted); font-family: var(--serif); font-size: 19px; line-height: 1.9; }
+.fiction-list { margin-top: 55px; }
+.fiction-card { display: grid; grid-template-columns: 210px minmax(0, 1fr); border: 1px solid var(--ink); text-decoration: none; }
+.fiction-cover { position: relative; display: grid; place-items: center; min-height: 360px; overflow: hidden; color: #e8e2d7; background: #17282d; }
+.fiction-cover::before, .fiction-cover::after { content: ""; position: absolute; width: 260px; height: 260px; border: 1px solid #6f8588; border-radius: 50%; }
+.fiction-cover::after { width: 180px; height: 180px; }
+.fiction-cover > span { position: relative; z-index: 1; font-family: var(--serif); font-size: 104px; }
+.fiction-card-copy { padding: 37px 40px 30px; }
+.fiction-card-copy h2 { margin-top: 20px; font-size: 38px; }
+.fiction-card-copy > p { margin-top: 17px; color: var(--muted); font-size: 14px; line-height: 2; }
+.fiction-card-copy .read-note { margin-top: 25px; }
+.fiction-disclosure { margin-top: 55px; padding-top: 20px; color: var(--muted); border-top: 1px solid var(--line); font-size: 12px; line-height: 2; }
+
+.novel-main { max-width: 1120px; margin: 0 auto; padding: 72px 36px 110px; }
+.novel-hero { max-width: 800px; margin: 0 auto; padding: 25px 0 60px; text-align: center; }
+.novel-hero h1 { font-size: 112px; line-height: 1.2; font-weight: 400; }
+.novel-hero .novel-english { margin-top: 5px; color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: .24em; }
+.novel-epigraph { margin-top: 30px; color: var(--muted); font-family: var(--serif); font-size: 17px; line-height: 2; }
+.watermark { width: 180px; margin: 28px auto 0; color: #526f75; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.novel-publication { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 22px; margin-top: 27px; color: var(--muted); font-family: var(--mono); font-size: 9px; }
+.novel-disclosure { max-width: 740px; margin: 0 auto 50px; padding: 15px 20px; color: var(--muted); background: var(--paper-deep); border: 1px solid var(--line); font-size: 11px; line-height: 1.9; text-align: left; }
+.novel-layout { display: grid; grid-template-columns: 150px minmax(0, 680px); gap: 75px; justify-content: center; }
+.fiction-toc > span { color: var(--muted); font-family: var(--mono); font-size: 9px; }
+.fiction-toc a { font-family: var(--serif); }
+.fiction-body { min-width: 0; font-family: var(--serif); }
+.fiction-body .chapter { margin-bottom: 70px; }
+.fiction-body h2 { margin: 0 0 30px; padding-bottom: 15px; border-bottom: 1px solid var(--line); font-size: 27px; font-weight: 500; line-height: 1.5; scroll-margin-top: 110px; }
+.fiction-body p { margin: 0 0 1.35em; font-size: 18px; line-height: 2.2; letter-spacing: .015em; }
+.fiction-body .chapter > p:first-of-type::first-letter { font-size: 1.35em; }
+.fiction-body .technical-notes { padding: 32px 35px; background: var(--paper-deep); border: 1px solid var(--line); }
+.fiction-body .technical-notes h2 { font-size: 23px; }
+.fiction-body .technical-notes p { font-family: var(--sans); font-size: 13px; line-height: 2; }
+.novel-end { max-width: 680px; margin: 0 auto; padding-top: 30px; border-top: 1px solid var(--ink); text-align: center; }
+.novel-end p { color: var(--muted); font-family: var(--serif); font-size: 14px; }
+.novel-end nav { display: flex; justify-content: space-between; margin-top: 28px; font-family: var(--sans); font-size: 12px; }
+
+@media (max-width: 900px) {
+  .novel-layout { grid-template-columns: minmax(0, 680px); }
+  .fiction-toc { display: none; }
+}
+
+@media (max-width: 760px) {
+  .fiction-main, .novel-main { padding: 48px 24px 75px; }
+  .fiction-hero h1 { font-size: 62px; }
+  .fiction-card { grid-template-columns: 1fr; }
+  .fiction-cover { min-height: 210px; }
+  .fiction-cover::before { width: 190px; height: 190px; }
+  .fiction-cover::after { width: 125px; height: 125px; }
+  .fiction-cover > span { font-size: 76px; }
+  .fiction-card-copy { padding: 27px 25px; }
+  .fiction-card-copy h2 { font-size: 31px; }
+  .novel-hero { padding-top: 10px; padding-bottom: 45px; }
+  .novel-hero h1 { font-size: 88px; }
+  .novel-disclosure { margin-bottom: 40px; }
+  .fiction-body h2 { font-size: 24px; }
+  .fiction-body p { font-size: 17px; line-height: 2.1; }
+  .fiction-body .technical-notes { padding: 24px 22px; }
+}
+
+@media print {
+  .fiction-toc, .mobile-toc { display: none !important; }
+  .novel-main { max-width: none; padding: 0; }
+  .novel-layout { display: block; }
+  .fiction-body p { font-size: 12pt; line-height: 1.9; }
+  .fiction-body .chapter { break-inside: auto; }
+}
