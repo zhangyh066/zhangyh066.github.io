@@ -44,7 +44,7 @@
       <div class="article-kicker">FIELD NOTE 002 · DATA ENGINEERING · APPLIED AI</div>
       <h1>从网页监测到结构化证据：<br>一条公开信息处理流水线</h1>
       <p class="article-subtitle">记录一条从网页更新识别到管理层汇总表的处理流程：如何修正错误信源、约束行业分类、保留原始证据，以及将 Agent 用在真正需要页面判断的环节。</p>
-      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 18 分钟</span></div>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 28 分钟 · 扩展版</span></div>
       <div class="article-links">
         <a class="underlined-link" href="en.html" lang="en">Read in English ↗</a>
         <a class="underlined-link" href="../fincuge-tiny-4gb/">上一篇：FinCUGE-Tiny ↗</a>
@@ -64,6 +64,8 @@
           <li><a href="#classification">行业归类</a></li>
           <li><a href="#review">人工复核</a></li>
           <li><a href="#lineage">数据追溯</a></li>
+          <li><a href="#reliability">状态与重试</a></li>
+          <li><a href="#limitations">适用边界</a></li>
           <li><a href="#lessons">方法回顾</a></li>
         </ol>
       </aside>
@@ -71,7 +73,7 @@
       <article class="article-body" id="article">
         <details class="mobile-toc">
           <summary>展开文章目录</summary>
-          <ol><li><a href="#problem">任务与边界</a></li><li><a href="#sources">先修正信源</a></li><li><a href="#updates">更新识别</a></li><li><a href="#division">组件分工</a></li><li><a href="#documents">保留两种文件</a></li><li><a href="#scoring">内容筛选</a></li><li><a href="#classification">行业归类</a></li><li><a href="#review">人工复核</a></li><li><a href="#lineage">数据追溯</a></li><li><a href="#lessons">方法回顾</a></li></ol>
+          <ol><li><a href="#problem">任务与边界</a></li><li><a href="#sources">先修正信源</a></li><li><a href="#updates">更新识别</a></li><li><a href="#division">组件分工</a></li><li><a href="#documents">保留两种文件</a></li><li><a href="#scoring">内容筛选</a></li><li><a href="#classification">行业归类</a></li><li><a href="#review">人工复核</a></li><li><a href="#lineage">数据追溯</a></li><li><a href="#reliability">状态与重试</a></li><li><a href="#limitations">适用边界</a></li><li><a href="#lessons">方法回顾</a></li></ol>
         </details>
 
         <aside class="article-note">
@@ -92,11 +94,36 @@
 → 数据库存储
 → Excel 汇总</code></pre>
         <p>项目没有持续统计漏采率和分类准确率，因此本文不提供“漏采下降多少”或“准确率达到多少”的结论。验收以人工复核和具体错误修正为主。</p>
+        <h3>脱敏示例怎么读</h3>
+        <p>为了把工程过程写清楚，下文使用一套虚构示例。它不包含真实业务数据，但保留了系统需要处理的错误类型。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>示例元素</th><th>表示方法</th><th>用于说明</th></tr></thead>
+            <tbody>
+              <tr><td>信源</td><td>“来源 A”“来源 B”</td><td>固定列表页与错误栏目之间的区别</td></tr>
+              <tr><td>网址</td><td><code>https://example.org/list</code></td><td>保留 URL 的结构，不对应真实网站</td></tr>
+              <tr><td>文档</td><td>“文件甲”“文件乙”</td><td>下载、转换、筛选和回查过程</td></tr>
+              <tr><td>行业代码</td><td><code>I-001</code>、<code>I-002</code></td><td>代码越界、错配和证据校验</td></tr>
+              <tr><td>评分</td><td>初始值与倍率</td><td>候选排序规则，不代表真实模型评分分布</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>这些示例不会替代项目中的实际判断，只是帮助读者看清数据在不同阶段发生了什么。</p>
 
         <h2 id="sources">02. 先修正信源，再增加抓取能力</h2>
         <p>最初的方案是让 Agent 自己寻找相关网站，再检查网页更新。实际运行时，它有时会进入机构首页或其他栏目，而不是持续更新的新闻列表页。即使目标网站已经发布新内容，系统也可能因为检查了错误页面而没有发现。</p>
         <p>提高抓取频率不能解决这个问题。频率再高，检查的仍然可能是错误页面。</p>
+        <p>以虚构的“来源 A”为例，首页展示的是概况和专题入口，真正的更新只出现在二级列表页。Agent 每次重新搜索时，可能选择首页，也可能选择看起来相似的专题页。即使页面都能正常打开，更新识别结果也会随入口变化。</p>
+        <p>这类问题与网页解析能力无关。系统首先需要一个被允许检查的信源范围。</p>
         <p>后来的做法是，先由人工确认新闻列表页或政策列表页，把这些地址固定在配置中。Agent 只检查已知页面，不再每次重新决定应该去哪个网站。</p>
+        <p>脱敏后的配置可以抽象为：</p>
+        <pre><code>source:
+  id: source_a
+  listing_url: https://example.org/list
+  allowed_host: example.org
+  enabled: true
+  fetch_mode: browser</code></pre>
+        <p><code>allowed_host</code> 用来限制详情链接跳转到无关域名，<code>enabled</code> 让失效信源可以暂停而不删除历史记录，<code>fetch_mode</code> 则区分普通请求与浏览器渲染。实际项目中的配置更关注网址和更新页面，本文示例只保留这些通用字段。</p>
         <p>自由搜索仍可用于初次发现信源，但进入定期任务前，信源需要经过确认。这个调整把任务的不确定性限制在了页面内部。</p>
 
         <h2 id="updates">03. 更新识别依赖历史条目，不是整页比较</h2>
@@ -108,6 +135,21 @@
           <li>下载状态和保存位置；</li>
           <li>后续处理状态。</li>
         </ul>
+        <p>一条历史记录可以展开为下面的结构：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>字段</th><th>示例值</th><th>用途</th></tr></thead>
+            <tbody>
+              <tr><td><code>source_id</code></td><td><code>source_a</code></td><td>区分不同信源，避免跨站去重</td></tr>
+              <tr><td><code>item_key</code></td><td>规范化后的详情 URL</td><td>判断该条目是否已经出现</td></tr>
+              <tr><td><code>published_at</code></td><td>页面声明的发布日期</td><td>辅助排序和人工核查</td></tr>
+              <tr><td><code>first_seen_at</code></td><td>系统首次发现时间</td><td>区分文件发布时间与采集时间</td></tr>
+              <tr><td><code>download_status</code></td><td><code>downloaded</code></td><td>防止失败任务被标成完成</td></tr>
+              <tr><td><code>document_hash</code></td><td>文件内容哈希</td><td>识别同一文件的新 URL 或重复下载</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>规范化 URL 时，需要处理末尾斜杠、跟踪参数和协议差异。例如 <code>utm_source</code> 这类追踪参数通常不应产生一个新条目。如果网站会修改同一详情页，还要区分“首次发现”和“内容发生变化”：前者看条目键，后者需要比较正文或文件哈希。</p>
         <p>下面的伪代码只说明比较逻辑，不是项目源码：</p>
         <pre><code>seen = load_history()
 for item in read_listing(page):
@@ -116,6 +158,7 @@ for item in read_listing(page):
         enqueue_download(item)
         seen.mark_discovered(key)
 save_history(seen)</code></pre>
+        <p>这里的状态记录还决定了任务能否重复运行。如果下载成功后进程中断，下一次应根据已有记录跳过完成项；如果上次只是发现但下载失败，则只重试未完成项。否则，定时任务可能反复下载同一批文件，或在失败后漏掉本应补跑的内容。</p>
         <p>整页哈希不适合直接用于这个任务。网页中的当前时间、推荐阅读、访问量和动态脚本都可能变化，但这些变化不一定对应新文件。比较具体条目可以减少这类误判。</p>
         <p>时间日志仍有必要，但它回答的是“什么时候检查、下载或失败”，不能代替条目级的新增判断。</p>
 
@@ -136,6 +179,16 @@ save_history(seen)</code></pre>
         </div>
         <p>Python 同样可以通过系统任务计划定时运行，因此 Agent 的优势并不是“能够定时”。它更适合处理不容易用一套固定选择器覆盖的页面操作。</p>
         <p>有下载入口时，Agent 直接获取附件；没有可用入口时，再通过 Ctrl+P 将页面打印为 PDF。文件重命名和保存仍由规则代码执行，避免每次生成不同的路径。</p>
+        <h3>直接下载和打印 PDF 不是完全等价的文件</h3>
+        <p>直接下载通常保留发布方提供的原始文件、页码和文本层。浏览器打印则受打印样式、分页、背景图、页面可见区域和浏览器设置影响。使用打印路径时，文件名相同也不能据此推断两个 PDF 的内容完全一致。</p>
+        <p>因此，文档记录中还需要保留获取方式：</p>
+        <pre><code>document:
+  id: doc_0007
+  source_id: source_a
+  acquisition_method: direct_download | print_to_pdf
+  source_url: https://example.org/detail/7
+  local_pdf_path: raw/doc_0007.pdf</code></pre>
+        <p>打印路径还要检查页面是否被截断、是否出现大量空白页，以及文本层是否可供 MinerU 使用。这里的检查针对文件生成方式，不需要披露具体网页。</p>
 
         <h2 id="documents">05. 同时保留 PDF 原件和 MinerU JSON</h2>
         <p>下载完成后，原始 PDF 会保留入库，同时通过 <a href="https://github.com/opendatalab/MinerU" target="_blank" rel="noopener noreferrer">MinerU</a> API 转换为 JSON，供后续分析使用。</p>
@@ -147,6 +200,14 @@ save_history(seen)</code></pre>
           <li>分析结果可以关联到一个确定的文件版本。</li>
         </ul>
         <p>文件较少时，文件名和路径足以维持对应关系。文件增多后，则需要数据库统一维护文档 ID、处理状态和结果版本。</p>
+        <h3>文件名不是可靠的版本标识</h3>
+        <p>同一标题可能对应不同文件，同一个文件也可能被多次重命名。更稳妥的关联方式是同时使用文档 ID 和内容哈希：</p>
+        <pre><code>document_id: doc_0007
+source_pdf_sha256: 8f2c…
+mineru_json_path: parsed/doc_0007.json
+parser: mineru
+parser_version: recorded_at_runtime</code></pre>
+        <p>文件内容不变但 URL 改变时，哈希可以帮助识别重复；URL 不变但文件被替换时，哈希变化则提示需要生成新的处理版本。原始 JSON 与清洗后的结果也应分开保存，便于判断错误发生在解析阶段还是清洗阶段。</p>
         <p>选择 MinerU 是因为其接口和解析能力已经比较成熟。项目初期对转换结果进行了人工抽查，确认在当前文件类型上表现稳定后，没有继续逐页检查。</p>
         <p>这并不意味着接口不会失败。JSON 无法解析、正文为空、接口异常和特殊版式仍然需要基础检查。成熟接口可以减少自建解析器的工作量，但不能替代处理状态记录。</p>
 
@@ -160,6 +221,26 @@ save_history(seen)</code></pre>
         </ul>
         <div class="formula"><code>w = 1 × 内容权重，保留 w &gt; 1 的候选句段</code></div>
         <p>这里的权重用于候选排序和筛选，不是经过统计校准的相关性概率。设计时也评估过“具体任务、有效背景、纲领性表述”等有限分档，最终结合当时的流程保留了连续权重。</p>
+        <h3>一个完全虚构的评分示例</h3>
+        <p>假设清洗后得到下面两段文字。它们只用于说明评分逻辑，不是实际政策内容：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>句段</th><th>内容特征</th><th>处理</th></tr></thead>
+            <tbody>
+              <tr><td>“推动相关行业高质量发展。”</td><td>没有具体对象、任务或数字</td><td>初始值 1 × 0.05，不进入候选</td></tr>
+              <tr><td>“到某年完成若干项示范任务，并形成可检查的工作记录。”</td><td>包含任务和可核查结果</td><td>初始值 1 × 大于 1 的倍率，进入候选</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>如果第二段前半句是“全面推动相关工作”，后半句才包含具体任务，就先按句子或语义边界拆分，再分别评分。这样可以避免整段因为开头较空泛而被过滤，也避免整段因为后半句具体而被全部保留。</p>
+        <p>为了让程序处理结果，模型输出需要绑定句段 ID，而不是只返回一段自然语言评价：</p>
+        <pre><code>{
+  "segment_id": "doc_0007_p018_s02",
+  "content_type": "concrete_task",
+  "multiplier": 1.4,
+  "reason_code": "has_task_and_verifiable_result"
+}</code></pre>
+        <p>这里的 <code>reason_code</code> 是便于复核的示例字段。真正用于追溯的是句段 ID 和对应原文，而不是让模型补写一段听起来合理的解释。</p>
         <p>如果一个段落同时包含重要内容和套话，就继续拆分，避免整段被保留或整段被丢弃。LLM 提供候选，规则负责过滤，熟悉业务的人工再确认最终句子。</p>
 
         <h2 id="classification">07. 行业分类需要限制标签，也需要检查证据</h2>
@@ -174,6 +255,26 @@ save_history(seen)</code></pre>
         <pre><code>assert result.code in allowed_industry_codes
 assert result.evidence in cleaned_document_text</code></pre>
         <p>代码集合用于拦截不存在的标签，原文检查用于确认证据没有被改写。行业归类错误和证据错误需要分别处理，不能只看最终名称是否合理。</p>
+        <h3>三种不同的失败</h3>
+        <p>假设允许的分类集合只有虚构代码 <code>I-001</code> 和 <code>I-002</code>，下面的结果需要走不同的处理路径：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>模型返回</th><th>问题位置</th><th>处理</th></tr></thead>
+            <tbody>
+              <tr><td><code>I-003</code></td><td>代码不在允许集合中</td><td>拒绝入库，记录为代码越界</td></tr>
+              <tr><td><code>I-001</code> + 一段原文中不存在的证据</td><td>代码合法，但证据被生成或改写</td><td>拒绝入库，记录为证据校验失败</td></tr>
+              <tr><td><code>I-001</code> + 原文存在但不支持该行业的句段</td><td>代码和字符串都合法，但语义不成立</td><td>进入人工复核，不能仅靠程序放行</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>第三种情况尤其重要：原文匹配只能证明这句话存在，不能证明它支持当前分类。自动校验和人工复核承担的是不同任务。</p>
+        <p>实际比较证据时，还需要统一空白字符、换行和 Unicode 形式，避免因为排版差异把原文误判为改写。更稳定的输出结构是返回句段 ID，再由程序从原文中取出证据：</p>
+        <pre><code>{
+  "code": "I-001",
+  "evidence_segment_id": "doc_0007_p018_s02",
+  "evidence_status": "matched"
+}</code></pre>
+        <p>如果无法找到对应句段，就保留为未分类或待复核，不让模型现场补写一条证据。</p>
 
         <h2 id="review">08. 人工复核同时覆盖候选与被过滤内容</h2>
         <p>复核候选句子时，主要检查重要内容有没有漏选、套话有没有被误留，以及证据是否支持分类结果。</p>
@@ -189,6 +290,15 @@ assert result.evidence in cleaned_document_text</code></pre>
             </tbody>
           </table>
         </div>
+        <p>例如，一句“推动相关工作落实”如果包含具体任务的后半句，不应只因前半句像套话就全部丢弃；反过来，一段包含数字的总结，也不一定就是可执行信息。复核者需要看完整上下文，而不是只看权重或某个关键词。</p>
+        <p>复核记录可以保留以下字段，便于解释后续调整：</p>
+        <pre><code>segment_id
+review_decision: accepted | rejected | corrected
+corrected_industry_code: optional
+review_reason: missing_context | boilerplate | wrong_industry | invalid_evidence
+prompt_version
+reviewed_at</code></pre>
+        <p>这样做的好处是，提示词或权重变化后，可以比较同一类错误是否仍然出现，而不是只留下“这版感觉更好”的印象。</p>
         <p>前期复核结果用于调整提示词、权重和行业映射规则。流程稳定后，调整频率逐渐降低。这里的人工复核不是额外补救，而是整个处理流程的一部分。</p>
 
         <h2 id="lineage">09. 汇报表与底层证据保持关联</h2>
@@ -198,9 +308,39 @@ assert result.evidence in cleaned_document_text</code></pre>
 → 数据库行业标签
 → 对应证据段落
 → 原始 PDF</code></pre>
+        <p>例如，汇总表中的一行可能只显示“某行业代码、某时间段、若干条记录”。需要核查时，不是重新问一次 LLM，而是按行业代码和时间条件查询结构化记录，再逐条查看证据句段及其 <code>document_id</code>，最后打开对应 PDF。</p>
+        <p>汇总时还要明确计数单位：同一文档包含多条证据时，是按证据条数统计，还是按文档数统计；同一文档被重复下载时，是否按内容哈希去重。若不先约定这些规则，数据透视表中的数字很容易被误读。</p>
         <p>固定模板减少了每次汇报前重新整理的工作，底层关联则保留了核查入口。展示层和证据层分开维护，避免为了表格整齐而丢失上下文。</p>
 
-        <h2 id="lessons">10. 方法回顾</h2>
+        <h2 id="reliability">10. 状态、失败与重试</h2>
+        <p>定时任务不能只有“成功”和“失败”两种状态。下载完成并不代表转换完成，LLM 返回结果也不代表结果已经通过校验。</p>
+        <p>脱敏后的处理状态可以简化为：</p>
+        <pre><code>discovered
+→ downloaded
+→ converted
+→ analyzed
+→ validated
+→ stored</code></pre>
+        <p>每个阶段都有明确的输入和输出。浏览器下载失败可以重试下载，MinerU 失败可以重试转换，行业证据校验失败则进入复核，不需要从网页抓取开始整批重跑。</p>
+        <p>状态记录还可以避免两类重复工作：</p>
+        <ul>
+          <li>任务在保存结果后中断，下一次运行时跳过已完成阶段；</li>
+          <li>任务只在某一步失败，下一次从该阶段继续，而不是重新生成上游文件。</li>
+        </ul>
+        <p>重试需要限制次数并记录错误原因。页面持续不可达、JSON 始终为空、模型输出持续越界，都不适合无限自动重试。超过阈值后保留现场并进入人工检查，通常比继续消耗请求更有用。</p>
+
+        <h2 id="limitations">11. 这套流程的适用边界</h2>
+        <h3>固定信源仍然需要维护</h3>
+        <p>固定列表页解决了错站问题，但网站改版、栏目迁移和域名变化仍会使配置失效。信源健康检查和失效后的暂停机制，与首次确认信源同样必要。</p>
+        <h3>权重反映规则，不代表客观重要性</h3>
+        <p>连续权重受到提示词、模型版本和文本切分方式影响。更换模型后，原有的 1 分阈值不能直接沿用，需要重新抽查高分和低分样本。</p>
+        <h3>代码白名单不能证明语义正确</h3>
+        <p>允许集合可以拦截不存在的代码，却不能保证留下的代码适合当前句段。证据原文也只能证明句段存在，不能证明分类合理。未分类结果是合法结果，不需要为了提高分类覆盖率而强行贴标签。</p>
+        <h3>人工复核存在规模上限</h3>
+        <p>当前验收依赖人工经验，适合文件量较小、错误成本较高的阶段。文件量增加后，需要保存复核样本和错误类型，逐步建立可重复运行的评估集，而不是简单增加人工阅读时间。</p>
+        <p>由于这些边界仍然存在，本文只描述流程和错误处理，不把它包装成可以不加修改地用于所有网站的通用平台。</p>
+
+        <h2 id="lessons">12. 方法回顾</h2>
         <p>这条流程的修改主要由具体错误推动，而不是由功能清单推动：</p>
         <div class="table-wrap">
           <table>

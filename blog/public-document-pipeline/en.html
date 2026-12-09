@@ -44,7 +44,7 @@
       <div class="article-kicker">FIELD NOTE 002 · DATA ENGINEERING · APPLIED AI</div>
       <h1>From Web Monitoring to Structured Evidence:<br>A Public-document Pipeline</h1>
       <p class="article-subtitle">A retrospective on turning webpage updates into a management-ready report: correcting source selection, constraining industry classification, preserving evidence and assigning agents to the steps that actually require page-level judgment.</p>
-      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>18 MIN READ</span></div>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>28 MIN READ · EXPANDED EDITION</span></div>
       <div class="article-links">
         <a class="underlined-link" href="./">阅读中文版本 ↗</a>
         <a class="underlined-link" href="../fincuge-tiny-4gb/en.html">Previous: FinCUGE-Tiny ↗</a>
@@ -64,6 +64,8 @@
           <li><a href="#classification">Industry classification</a></li>
           <li><a href="#review">Human review</a></li>
           <li><a href="#lineage">Evidence lineage</a></li>
+          <li><a href="#reliability">State and retries</a></li>
+          <li><a href="#limitations">Boundaries</a></li>
           <li><a href="#lessons">Lessons learned</a></li>
         </ol>
       </aside>
@@ -71,7 +73,7 @@
       <article class="article-body" id="article">
         <details class="mobile-toc">
           <summary>Table of contents</summary>
-          <ol><li><a href="#problem">Scope and boundaries</a></li><li><a href="#sources">Fix the sources first</a></li><li><a href="#updates">Update detection</a></li><li><a href="#division">Component responsibilities</a></li><li><a href="#documents">Keep two artifacts</a></li><li><a href="#scoring">Content ranking</a></li><li><a href="#classification">Industry classification</a></li><li><a href="#review">Human review</a></li><li><a href="#lineage">Evidence lineage</a></li><li><a href="#lessons">Lessons learned</a></li></ol>
+          <ol><li><a href="#problem">Scope and boundaries</a></li><li><a href="#sources">Fix the sources first</a></li><li><a href="#updates">Update detection</a></li><li><a href="#division">Component responsibilities</a></li><li><a href="#documents">Keep two artifacts</a></li><li><a href="#scoring">Content ranking</a></li><li><a href="#classification">Industry classification</a></li><li><a href="#review">Human review</a></li><li><a href="#lineage">Evidence lineage</a></li><li><a href="#reliability">State and retries</a></li><li><a href="#limitations">Boundaries</a></li><li><a href="#lessons">Lessons learned</a></li></ol>
         </details>
 
         <aside class="article-note">
@@ -92,11 +94,36 @@
 → Database storage
 → Excel summary</code></pre>
         <p>We did not continuously measure miss rates or classification accuracy. This article therefore makes no numerical claim about percentage improvements. Verification relied on human review and corrections to observed failures.</p>
+        <h3>How to read the anonymized examples</h3>
+        <p>A fictional example runs through the following sections. It contains no real business data, but preserves the failure modes the system had to handle.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Element</th><th>Representation</th><th>What it illustrates</th></tr></thead>
+            <tbody>
+              <tr><td>Sources</td><td>“Source A” and “Source B”</td><td>Confirmed listings versus incorrect sections</td></tr>
+              <tr><td>URL</td><td><code>https://example.org/list</code></td><td>URL structure without a real website</td></tr>
+              <tr><td>Documents</td><td>“Document A” and “Document B”</td><td>Download, conversion, filtering and traceability</td></tr>
+              <tr><td>Industry codes</td><td><code>I-001</code> and <code>I-002</code></td><td>Invalid codes, mismatches and evidence checks</td></tr>
+              <tr><td>Scores</td><td>Initial values and multipliers</td><td>Candidate ranking, not a real model score distribution</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The example is not a substitute for project decisions. Its purpose is to show what happens to data at each stage.</p>
 
         <h2 id="sources">02. Fix the sources before improving collection</h2>
         <p>The initial design asked an agent to find relevant websites and check them for updates. In practice, it sometimes opened an organization's homepage or an unrelated section instead of the continuously updated news listing. New documents could therefore be published without the monitor seeing them.</p>
         <p>Increasing the crawl frequency would not fix this. A more frequent check of the wrong page is still a check of the wrong page.</p>
+        <p>Consider the fictional Source A. Its homepage contains an overview and featured links, while new documents appear only on a secondary listing. Each fresh search can select the homepage or a similar-looking topic page. Both pages load successfully, but update detection varies with the entry point.</p>
+        <p>This is a source-boundary problem, not a parsing problem.</p>
         <p>We changed the process so that a person first confirmed the news or policy listing pages. Those URLs were then fixed in the task configuration. The agent checked only these known pages instead of deciding where to go on every run.</p>
+        <p>An anonymized source configuration can be represented as:</p>
+        <pre><code>source:
+  id: source_a
+  listing_url: https://example.org/list
+  allowed_host: example.org
+  enabled: true
+  fetch_mode: browser</code></pre>
+        <p><code>allowed_host</code> prevents detail links from drifting to unrelated domains, <code>enabled</code> allows a broken source to be paused without deleting its history, and <code>fetch_mode</code> distinguishes plain requests from browser rendering. These fields illustrate the general mechanism; they are not copied from the project configuration.</p>
         <p>Open-ended search remained useful for initial source discovery. Before scheduled monitoring, however, each source had to be confirmed. This reduced uncertainty to what happened inside a known page.</p>
 
         <h2 id="updates">03. Detect updates by comparing entries, not entire pages</h2>
@@ -108,6 +135,21 @@
           <li>download status and saved location;</li>
           <li>subsequent processing status.</li>
         </ul>
+        <p>A history record can be expanded into the following structure:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Example</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><code>source_id</code></td><td><code>source_a</code></td><td>Keep deduplication scoped to a source</td></tr>
+              <tr><td><code>item_key</code></td><td>Canonical detail URL</td><td>Determine whether an entry has been seen</td></tr>
+              <tr><td><code>published_at</code></td><td>Date stated on the page</td><td>Sort entries and support manual checks</td></tr>
+              <tr><td><code>first_seen_at</code></td><td>Discovery timestamp</td><td>Separate publication time from collection time</td></tr>
+              <tr><td><code>download_status</code></td><td><code>downloaded</code></td><td>Prevent failed tasks from appearing complete</td></tr>
+              <tr><td><code>document_hash</code></td><td>File-content hash</td><td>Detect duplicate files or a new URL for the same document</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Canonicalization needs to handle trailing slashes, tracking parameters and protocol differences. A parameter such as <code>utm_source</code> should not normally create a new entry. Sites that edit an existing detail page also require a distinction between first discovery and content modification: the item key handles the former, while text or file hashes handle the latter.</p>
         <p>This pseudocode illustrates the comparison; it is not project source code:</p>
         <pre><code>seen = load_history()
 for item in read_listing(page):
@@ -116,6 +158,7 @@ for item in read_listing(page):
         enqueue_download(item)
         seen.mark_discovered(key)
 save_history(seen)</code></pre>
+        <p>These states also determine whether a task can run repeatedly. If the process stops after a successful download, the next run skips that stage. If an item was discovered but its download failed, only the incomplete work is retried. Without this distinction, scheduled runs can repeatedly download the same files or miss the recovery step after a failure.</p>
         <p>A whole-page hash is a poor fit for this task. Timestamps, recommendations, view counts and dynamic scripts can all change without a new document being published. Comparing individual entries avoids many of these false positives.</p>
         <p>Time logs still matter, but they answer when a check, download or failure occurred. They do not replace entry-level update detection.</p>
 
@@ -136,6 +179,16 @@ save_history(seen)</code></pre>
         </div>
         <p>Python can run on a schedule through ordinary system tools, so scheduling is not a special advantage of agents. The agent was more useful for page actions that were difficult to cover with one fixed selector.</p>
         <p>When a download control was available, the agent fetched the attachment. Otherwise, it printed the page to PDF with Ctrl+P. Deterministic code handled file naming and storage so that paths did not change between runs.</p>
+        <h3>Direct downloads and printed PDFs are not identical artifacts</h3>
+        <p>A direct download usually preserves the publisher's file, pagination and text layer. Browser printing depends on print CSS, page breaks, background images, the visible region and browser settings. Matching filenames do not prove that two PDFs contain the same content.</p>
+        <p>The document record therefore retains the acquisition method:</p>
+        <pre><code>document:
+  id: doc_0007
+  source_id: source_a
+  acquisition_method: direct_download | print_to_pdf
+  source_url: https://example.org/detail/7
+  local_pdf_path: raw/doc_0007.pdf</code></pre>
+        <p>Printed files also need checks for truncated content, unexpected blank pages and a usable text layer for MinerU. These checks concern the artifact, not the identity of the webpage.</p>
 
         <h2 id="documents">05. Keep both the PDF and the MinerU JSON</h2>
         <p>After download, the original PDF was retained while <a href="https://github.com/opendatalab/MinerU" target="_blank" rel="noopener noreferrer">MinerU</a> converted a copy into JSON for subsequent analysis.</p>
@@ -147,6 +200,14 @@ save_history(seen)</code></pre>
           <li>outputs could be linked to a specific document version.</li>
         </ul>
         <p>At a small scale, filenames and paths were enough to maintain these relationships. As the collection grows, a database needs to manage document IDs, processing states and result versions.</p>
+        <h3>A filename is not a reliable version identifier</h3>
+        <p>Different files can share a title, and one file can be renamed repeatedly. A document ID and content hash provide a more stable link:</p>
+        <pre><code>document_id: doc_0007
+source_pdf_sha256: 8f2c…
+mineru_json_path: parsed/doc_0007.json
+parser: mineru
+parser_version: recorded_at_runtime</code></pre>
+        <p>If the URL changes but the file does not, the hash reveals duplication. If the URL stays constant while the file is replaced, the changed hash signals a new processing version. Raw JSON and cleaned output should also remain separate so that parsing errors can be distinguished from cleaning errors.</p>
         <p>We chose MinerU for its mature interface and parsing capabilities. Initial spot checks showed stable results on the document types in use, so we did not continue page-by-page inspection.</p>
         <p>That does not make failures impossible. Invalid JSON, empty text, API errors and unusual layouts still need basic checks. A mature parser reduces custom parsing work; it does not remove the need for processing-state records.</p>
 
@@ -160,6 +221,26 @@ save_history(seen)</code></pre>
         </ul>
         <div class="formula"><code>w = 1 × content multiplier; retain candidates with w &gt; 1</code></div>
         <p>The weight ranks and filters candidates; it is not a calibrated probability of relevance. We also evaluated a small set of discrete categories such as concrete task, supporting context and high-level statement, but kept continuous weights for the workflow at the time.</p>
+        <h3>A fully fictional scoring example</h3>
+        <p>Suppose cleaning produces the following two passages. They illustrate the rule and are not policy excerpts:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Passage</th><th>Content</th><th>Decision</th></tr></thead>
+            <tbody>
+              <tr><td>“Promote high-quality development in related industries.”</td><td>No concrete object, task or number</td><td>Start at 1 and multiply by 0.05; exclude</td></tr>
+              <tr><td>“Complete several demonstration tasks by a specified year and retain verifiable work records.”</td><td>Contains tasks and a verifiable outcome</td><td>Apply a multiplier above 1; retain as a candidate</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>If the second passage opens with a generic statement before giving the concrete task, it is split at the sentence or semantic boundary first. The generic opening does not hide the useful sentence, and the useful sentence does not cause the entire paragraph to be retained.</p>
+        <p>The model output needs a segment ID so that code can process it, rather than only a natural-language assessment:</p>
+        <pre><code>{
+  "segment_id": "doc_0007_p018_s02",
+  "content_type": "concrete_task",
+  "multiplier": 1.4,
+  "reason_code": "has_task_and_verifiable_result"
+}</code></pre>
+        <p><code>reason_code</code> is an illustrative review field. Traceability depends on the segment ID and its source text, not on the model writing a plausible explanation afterward.</p>
         <p>Paragraphs containing both useful content and boilerplate were split again. The LLM proposed candidates, deterministic rules filtered them, and a domain reviewer made the final selection.</p>
 
         <h2 id="classification">07. Industry classification needs label and evidence constraints</h2>
@@ -174,6 +255,26 @@ save_history(seen)</code></pre>
         <pre><code>assert result.code in allowed_industry_codes
 assert result.evidence in cleaned_document_text</code></pre>
         <p>The allowlist rejected nonexistent labels, while the source check prevented rewritten evidence. Classification errors and evidence errors had to be handled separately.</p>
+        <h3>Three distinct failure modes</h3>
+        <p>Suppose the allowlist contains only the fictional codes <code>I-001</code> and <code>I-002</code>. The following results require different handling:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Model output</th><th>Failure</th><th>Response</th></tr></thead>
+            <tbody>
+              <tr><td><code>I-003</code></td><td>Code outside the allowlist</td><td>Reject and log an invalid-code error</td></tr>
+              <tr><td><code>I-001</code> with evidence absent from the source</td><td>Valid code, generated or rewritten evidence</td><td>Reject and log an evidence-validation error</td></tr>
+              <tr><td><code>I-001</code> with real text that does not support the industry</td><td>Valid code and string, unsupported meaning</td><td>Send for human review; code alone cannot approve it</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The third case matters because source matching proves only that the passage exists. It does not prove that the passage supports the label. Automated validation and human review answer different questions.</p>
+        <p>Evidence comparison also needs normalization for whitespace, line breaks and Unicode forms so that formatting differences are not mistaken for rewriting. A more stable output returns a segment ID and lets code retrieve the evidence:</p>
+        <pre><code>{
+  "code": "I-001",
+  "evidence_segment_id": "doc_0007_p018_s02",
+  "evidence_status": "matched"
+}</code></pre>
+        <p>If no matching segment exists, the item remains unclassified or enters review. The model is not asked to invent a replacement passage.</p>
 
         <h2 id="review">08. Review both candidates and rejected content</h2>
         <p>Reviewers checked whether important content was missing, whether boilerplate remained and whether the evidence supported the assigned industry.</p>
@@ -189,6 +290,15 @@ assert result.evidence in cleaned_document_text</code></pre>
             </tbody>
           </table>
         </div>
+        <p>A phrase such as “promote implementation of related work” should not automatically be discarded when the same sentence continues with a concrete task. Conversely, a summary containing numbers is not necessarily actionable information. Reviewers need the surrounding context, not only a score or keyword.</p>
+        <p>Review records can retain the following fields to explain subsequent changes:</p>
+        <pre><code>segment_id
+review_decision: accepted | rejected | corrected
+corrected_industry_code: optional
+review_reason: missing_context | boilerplate | wrong_industry | invalid_evidence
+prompt_version
+reviewed_at</code></pre>
+        <p>After a prompt or weight changes, reviewers can check whether the same error types persist instead of relying on a general impression that a new version feels better.</p>
         <p>Early reviews informed changes to prompts, weights and industry mapping. Adjustments became less frequent as the workflow stabilized. Human review was part of the process, not an emergency repair after it.</p>
 
         <h2 id="lineage">09. Keep reports linked to their evidence</h2>
@@ -198,9 +308,39 @@ assert result.evidence in cleaned_document_text</code></pre>
 → Industry label in the database
 → Evidence passage
 → Original PDF</code></pre>
+        <p>A summary row might show only an industry code, a time period and a count. Verification does not require another LLM call. The reviewer queries the structured records by code and date, inspects each evidence passage and its <code>document_id</code>, and opens the corresponding PDF when necessary.</p>
+        <p>The counting unit also needs an explicit definition. A document may contain several evidence passages, so the table must distinguish evidence count from document count. Repeated downloads require content-hash deduplication. Without these rules, a pivot-table number is easy to misinterpret.</p>
         <p>The fixed template reduced repeated report preparation, while the links preserved a route for verification. Presentation and evidence remained separate so that a tidy table did not discard its context.</p>
 
-        <h2 id="lessons">10. Lessons learned</h2>
+        <h2 id="reliability">10. State, failure and retries</h2>
+        <p>A scheduled task needs more than success and failure states. A completed download does not imply a completed conversion, and an LLM response does not imply a validated result.</p>
+        <p>The anonymized processing states can be simplified as:</p>
+        <pre><code>discovered
+→ downloaded
+→ converted
+→ analyzed
+→ validated
+→ stored</code></pre>
+        <p>Each stage has a defined input and output. A browser failure retries the download, a MinerU failure retries conversion, and an evidence-validation failure enters review. None of these cases requires rerunning the entire batch from webpage collection.</p>
+        <p>State records prevent two kinds of repeated work:</p>
+        <ul>
+          <li>if a task stops after saving a result, the next run skips completed stages;</li>
+          <li>if only one stage fails, the next run resumes there instead of regenerating upstream artifacts.</li>
+        </ul>
+        <p>Retries need limits and recorded causes. An unreachable page, persistently empty JSON or repeatedly invalid model output should not trigger unlimited attempts. Beyond the threshold, preserving the failure for inspection is more useful than spending more requests.</p>
+
+        <h2 id="limitations">11. Boundaries of this workflow</h2>
+        <h3>Confirmed sources still need maintenance</h3>
+        <p>Fixed listings prevent incorrect source selection, but redesigns, moved sections and domain changes can still invalidate the configuration. Source-health checks and safe pausing remain necessary after initial confirmation.</p>
+        <h3>Weights express rules, not objective importance</h3>
+        <p>Continuous weights depend on the prompt, model version and segmentation. The threshold of 1 cannot be carried to a new model without another review of high- and low-scoring samples.</p>
+        <h3>An allowlist does not establish semantic correctness</h3>
+        <p>An allowlist rejects nonexistent codes but cannot prove that an allowed code fits the passage. Source evidence proves presence, not relevance. An unclassified result is valid and should not be forced into a label to improve coverage.</p>
+        <h3>Human review has a scale limit</h3>
+        <p>Domain review suits a smaller collection with costly errors. As volume grows, review samples and error types need to become a repeatable evaluation set rather than simply requiring more reading time.</p>
+        <p>These boundaries remain, so this article documents a workflow and its failure handling rather than presenting a platform that can be applied unchanged to every website.</p>
+
+        <h2 id="lessons">12. Lessons learned</h2>
         <p>Observed failures, rather than a feature checklist, drove most of the design changes:</p>
         <div class="table-wrap">
           <table>
