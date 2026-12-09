@@ -71,10 +71,22 @@ function setLanguage(nextLanguage, updateUrl = false) {
 }
 
 if (languageToggle && languageLabel) {
-  languageToggle.addEventListener('click', () => {
-    setLanguage(language === 'zh' ? 'en' : 'zh', true);
-  });
-  setLanguage(language);
+  if (languageToggle.dataset.alternateZh && languageToggle.dataset.alternateEn) {
+    languageLabel.textContent = language === 'zh' ? 'EN' : 'ZH';
+    languageToggle.addEventListener('click', () => {
+      const nextLanguage = language === 'zh' ? 'en' : 'zh';
+      try { localStorage.setItem('julian-journal-language', nextLanguage); } catch (_) {}
+      const target = languageToggle.dataset[`alternate${nextLanguage === 'zh' ? 'Zh' : 'En'}`];
+      const url = new URL(target, location.href);
+      url.searchParams.set('lang', nextLanguage);
+      location.href = url.href;
+    });
+  } else {
+    languageToggle.addEventListener('click', () => {
+      setLanguage(language === 'zh' ? 'en' : 'zh', true);
+    });
+    setLanguage(language);
+  }
 }
 
 document.querySelectorAll('[data-year]').forEach((element) => {

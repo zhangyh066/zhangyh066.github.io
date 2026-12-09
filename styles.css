@@ -309,8 +309,8 @@ html[lang="en"] h2, html[lang="en"] .hero-deck { letter-spacing: -.025em; }
 @keyframes settle-page { from { transform: rotate(3deg); } to { transform: rotate(0); } }
 
 @media (max-width: 1000px) {
-  .site-header { gap: 24px; }
-  .main-nav { gap: 23px; }
+  .site-header { gap: 18px; }
+  .main-nav { gap: 16px; }
   .hero-inner { grid-template-columns: minmax(0, 1fr) minmax(330px, .9fr); gap: 10px; }
   .hero h1 { font-size: 80px; }
   .about-layout { gap: 55px; }
