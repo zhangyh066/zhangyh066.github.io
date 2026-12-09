@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="From a one-off script to a sustainable collection job: source-specific request budgets, failure states, immediate persistence, stopping on access controls, business filtering and structured Excel delivery.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="From a One-off Script to a Sustainable Collection Job"><meta property="og:description" content="The reliability work required after AI generates a scraper that runs once."><meta property="og:url" content="https://zhangyh066.github.io/blog/resilient-web-collection/en.html">
+  <title>From a One-off Script to a Sustainable Collection Job · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/resilient-web-collection/en.html"><link rel="alternate" hreflang="zh-CN" href="./"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../../index.html#about">About</a><a href="../../index.html#experience">Experience</a><a href="../../index.html#projects">Projects</a><a class="is-current" href="../" aria-current="page">Blog</a><a href="../fiction/">Fiction</a><a href="../../index.html#reading">Reading</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 008 · DATA COLLECTION · RELIABILITY</div>
+      <h1>From a One-off Script to a Sustainable Collection Job:<br>Scheduling, Failure States and Data Validation</h1>
+      <p class="article-subtitle">Page parsing is rarely the hardest part of a collection job. Request budgets, failure handling, immediate persistence, controlled stopping and downstream filtering determine whether it can finish. This report covers a week-long collection that produced tens of thousands of records and the adjustments it required.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>25 MIN READ</span></div>
+      <div class="article-links"><a class="underlined-link" href="./">阅读中文版本 ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents"><span>IN THIS NOTE</span><ol>
+        <li><a href="#problem">The problem is sustained execution</a></li><li><a href="#defaults">What the default code missed</a></li><li><a href="#budget">Source-specific request budgets</a></li><li><a href="#states">Failure states and stopping</a></li><li><a href="#persistence">Persistence and recovery</a></li><li><a href="#blocking">CAPTCHAs and login requirements</a></li><li><a href="#filtering">Business filtering is not error correction</a></li><li><a href="#excel">Structured Excel delivery</a></li><li><a href="#validation">Validating the result</a></li><li><a href="#vibe">Changes after Vibe coding</a></li><li><a href="#boundaries">Permission and sustainability</a></li><li><a href="#review">Review</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>Table of contents</summary><ol><li><a href="#problem">The problem is sustained execution</a></li><li><a href="#defaults">What the default code missed</a></li><li><a href="#budget">Source-specific request budgets</a></li><li><a href="#states">Failure states and stopping</a></li><li><a href="#persistence">Persistence and recovery</a></li><li><a href="#blocking">CAPTCHAs and login requirements</a></li><li><a href="#filtering">Business filtering is not error correction</a></li><li><a href="#excel">Structured Excel delivery</a></li><li><a href="#validation">Validating the result</a></li><li><a href="#vibe">Changes after Vibe coding</a></li><li><a href="#boundaries">Permission and sustainability</a></li><li><a href="#review">Review</a></li></ol></details>
+
+        <h2 id="problem">01. The problem is sustained execution, not one successful request</h2>
+        <p>The easiest scraping demo is to send a request, parse a page and save one record. The harder task is keeping that logic reliable across websites, failures and a long-running schedule.</p>
+        <p>This job ran for about a week and produced tens of thousands of raw records. The target content was publicly accessible, but automated access was tightly controlled. Fixed delays did not provide stability; CAPTCHAs, login requirements and IP bans appeared repeatedly.</p>
+        <p>The engineering questions were therefore:</p>
+        <ul>
+          <li>What request rate can each source sustain?</li>
+          <li>Where does a failed job resume, and which errors must not be retried?</li>
+          <li>How are completed records protected from loss and duplication?</li>
+          <li>Does the delivered data meet the intended use?</li>
+        </ul>
+
+        <h2 id="defaults">02. What the default Vibe-coded solution missed</h2>
+        <p>The initial code produced the scraping logic quickly, but continuous execution exposed three direct problems:</p>
+        <ul>
+          <li><strong>No failure queue:</strong> failures could not be classified or resumed from a known item;</li>
+          <li><strong>No retry limit:</strong> the same error could be requested repeatedly and trigger further restrictions;</li>
+          <li><strong>No immediate persistence:</strong> an interrupted process could lose hours of completed work.</li>
+        </ul>
+        <p>These are task-design problems, not model-capability problems. The default solution covered the happy path. A repeatable job needs explicit failure states before selector and field logic can be trusted.</p>
+        <h3>Request logic is not the whole job</h3>
+        <p>A successful request proves that parsing works, not that the job is reliable. The full path is:</p>
+        <pre><code>Read pending item
+→ Request and parse
+→ Save immediately
+→ Record completion or failure
+→ Continue, retry or stop</code></pre>
+        <p>Only when this path can be repeated safely does scraper code become a collection job.</p>
+
+        <h2 id="budget">03. Request budgets belong to individual sources, not one global delay</h2>
+        <p>Sources tolerate automated requests very differently. Some can be read with ordinary request patterns; a small number require much stricter pacing. The model's default 20–60-second delay was still too aggressive for the latter.</p>
+        <p>Where automated collection is permitted, a request budget should include at least:</p>
+        <pre><code>source_id
+request_interval_range
+batch_size
+batch_pause
+timeout
+max_retries</code></pre>
+        <p>The adjustment used longer intervals, small batches and pauses between batches to distribute load over a longer period. These settings were tuned against a specific source and its responses, not proposed as universal parameters.</p>
+        <h3>What jitter can and cannot do</h3>
+        <p>Randomized intervals avoid an identical request cadence over long periods. They do not make access authorized and do not solve every anti-automation control. Site rules, fewer requests and cached results remain more important. A site-provided <code>Retry-After</code> takes precedence over a locally guessed delay.</p>
+
+        <h2 id="states">04. Failure states and stopping: only temporary errors belong in retries</h2>
+        <p>A long-running job must distinguish retryable failures from failures that require a stop. The initial success/failure model became:</p>
+        <pre><code>pending → running → completed
+                 ↘ retry_limited
+                 ↘ blocked / manual_review</code></pre>
+        <p>Timeouts and temporary connection failures can enter a bounded retry. CAPTCHAs, login requirements and explicit bans move the job into a stop or manual-review state. Reaching the retry limit also stops the item rather than amplifying the failure.</p>
+        <h3>What failure logs need to answer</h3>
+        <div class="table-wrap"><table><thead><tr><th>Field</th><th>Purpose</th></tr></thead><tbody>
+          <tr><td>Item ID and URL</td><td>Identify the failed item</td></tr>
+          <tr><td>Error type and response status</td><td>Separate parsing errors, temporary network failures and access controls</td></tr>
+          <tr><td>Attempt count</td><td>Decide whether to retry or stop</td></tr>
+          <tr><td>Last successful request</td><td>Identify when source behavior changed</td></tr>
+          <tr><td>Raw response or error excerpt</td><td>Prevent verification pages from being saved as content</td></tr>
+        </tbody></table></div>
+        <p>Stopping is not a failure of the job design. It prevents an error from expanding. The reason for stopping must remain reviewable.</p>
+
+        <h2 id="persistence">05. Persistence and recovery: save each record as it completes</h2>
+        <p>A long-running job cannot keep results in memory until a final save. Each successful record is written to JSON immediately and its state updated, so an interrupted process only needs to revisit unfinished items.</p>
+        <p>A minimal state record can be:</p>
+        <pre><code>{
+  "item_id": "example_001",
+  "status": "completed",
+  "attempts": 1,
+  "saved_at": "YYYY-MM-DD HH:mm:ss",
+  "raw_path": "raw/example_001.json"
+}</code></pre>
+        <p>Failed and completed records are kept separate so retries cannot overwrite confirmed content. Raw responses and structured outputs are also separate, making it possible to distinguish an abnormal page from a parsing error.</p>
+        <h3>Serial execution still needs recovery</h3>
+        <p>This job uses one device and serial requests. Serial execution reduces concurrent pressure and simplifies state management, but does not remove the need for persistence. Saving each item as it finishes remains the basis of a recoverable week-long job.</p>
+
+        <h2 id="blocking">06. CAPTCHAs and login requirements mean stop, not escalation</h2>
+        <p>When a site presents CAPTCHAs, login requirements or an explicit ban, increasing requests is unreliable, and changing identity to bypass the control is not a sustainable answer. Even after entering information, a second request may be blocked immediately.</p>
+        <p>These are access-policy signals, not ordinary network errors:</p>
+        <ul>
+          <li>stop the affected source;</li>
+          <li>retain completed results and the failure context;</li>
+          <li>review site terms, robots rules and official interfaces;</li>
+          <li>request authorization or use manual download when necessary;</li>
+          <li>consider alternative public sources for the same research.</li>
+        </ul>
+        <p>Publicly viewable content is not permission to bypass verification or a ban, even for a small research project. This article does not treat IP changes as a sustainable strategy. Repeated bans indicate that the job must stop or the data channel must change.</p>
+
+        <h2 id="filtering">07. Business filtering is not technical error correction</h2>
+        <p>Some records conform to the source's format but not to the project's requirements. Removing them is a business decision, not a fix for bad source data.</p>
+        <p>The processing path is:</p>
+        <pre><code>Raw collected records
+→ Deduplication and invalid-record cleanup
+→ Field and content filtering for the intended use
+→ Structured Excel for reporting</code></pre>
+        <p>After cleaning and filtering, fewer than ten thousand records remained from the original tens of thousands. Most of the reduction came from the intended-use criteria, not from incorrect source content. “Collectable” and “usable” are different properties.</p>
+        <h3>Filtering rules need explanations</h3>
+        <p>Each rule should explain why a record was excluded: duplication, missing fields, out-of-scope category or an unsuitable reporting structure. Without that explanation, later reviewers cannot tell whether valid material was accidentally removed.</p>
+
+        <h2 id="excel">08. Structured Excel delivery supports reading, checking and discussion</h2>
+        <p>The final deliverable is structured Excel for reporting and manual inspection. Raw JSON supports process recovery; Excel supports reading and discussion. They serve different purposes.</p>
+        <p>A checkable delivery structure usually includes:</p>
+        <ul>
+          <li>record ID and original source;</li>
+          <li>normalized core fields;</li>
+          <li>collection and processing timestamps;</li>
+          <li>filter state or notes;</li>
+          <li>necessary source text or location metadata.</li>
+        </ul>
+        <p>The remaining dataset is small enough for manual spot checks. A complex review platform would add more structure than this task requires. Simple, traceable output is sufficient.</p>
+
+        <h2 id="validation">09. Result validation: reaching the count is not the same as finishing</h2>
+        <p>After collection, record completeness, content validity and delivery consistency need separate checks.</p>
+        <div class="table-wrap"><table><thead><tr><th>Check</th><th>Primary question</th></tr></thead><tbody>
+          <tr><td>Duplicates</td><td>Was the same URL, title or content saved more than once?</td></tr>
+          <tr><td>Missing or skipped items</td><td>Was the failure queue fully processed, and was anything silently omitted?</td></tr>
+          <tr><td>Empty bodies and error pages</td><td>Were CAPTCHA, login or error pages mistaken for content?</td></tr>
+          <tr><td>Field consistency</td><td>Are fields misaligned, units consistent, and dates and types valid?</td></tr>
+          <tr><td>Filtering</td><td>Do exclusions match business rules, and was valid content removed accidentally?</td></tr>
+          <tr><td>Delivery file</td><td>Do Excel row counts, sources and structured fields match the raw records?</td></tr>
+        </tbody></table></div>
+        <p>The current data is simple enough for manual sampling to cover the main issues. More complex collection should retain a fixed evaluation sample and automated checks instead of relying on a general impression.</p>
+
+        <h2 id="vibe">10. Changes after Vibe coding: from code generation to job acceptance</h2>
+        <p>The main weakness in the AI-generated solution was not syntax. It was the absence of state and constraints for long-running work. Rather than asking for another generated scraper, the useful changes were to add:</p>
+        <ul>
+          <li>a failure queue with error categories;</li>
+          <li>retry limits and stop conditions;</li>
+          <li>immediate persistence after every success;</li>
+          <li>source-specific frequency and batch settings;</li>
+          <li>CAPTCHA and login detection as stop signals;</li>
+          <li>a clear split between raw collection and business filtering.</li>
+        </ul>
+        <p>These changes need validation in a real long-running job. One successful run proves nothing unless interrupted recovery, repeated execution and abnormal-page handling also work.</p>
+
+        <h2 id="boundaries">11. Permission and sustainability: public data still needs a collection strategy</h2>
+        <p>Whether content is public and whether automated collection is allowed are different questions. Review site terms, robots rules, API documentation and rate requirements before starting.</p>
+        <p>When a site explicitly restricts automation, the preferred order is:</p>
+        <ol>
+          <li>official API, RSS or download channel;</li>
+          <li>authorized access at an agreed rate;</li>
+          <li>fewer requests and reuse of existing caches;</li>
+          <li>manual download or another public source;</li>
+          <li>licensed data services when scale or permissions require them.</li>
+        </ol>
+        <p>These steps can look slower, but they avoid a cycle of bans and recovery after every run. Sustainable collection is not about finishing one large scrape; it is about being able to repeat the data channel.</p>
+
+        <h2 id="review">12. Review</h2>
+        <p>The main work was task management rather than more advanced page parsing:</p>
+        <div class="table-wrap"><table><thead><tr><th>Problem</th><th>Mechanism</th></tr></thead><tbody>
+          <tr><td>Default frequency did not fit the source</td><td>Source-specific request budgets and batch pauses</td></tr>
+          <tr><td>No failure queue</td><td>Pending, failed, stopped and completed states</td></tr>
+          <tr><td>Unlimited retries</td><td>Bounded retries for temporary errors and immediate stops for access controls</td></tr>
+          <tr><td>Data loss after interruption</td><td>Immediate JSON persistence and state-based recovery</td></tr>
+          <tr><td>Raw data was unsuitable for reporting</td><td>Business filtering and structured Excel delivery</td></tr>
+          <tr><td>Count did not prove usability</td><td>Checks for duplicates, omissions, error pages, fields and delivery consistency</td></tr>
+        </tbody></table></div>
+        <p>The AI-generated code covered requesting, parsing and saving. Human changes made the job sustainable, recoverable, reviewable and deliverable. That was the most valuable improvement in this collection process.</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">More field notes ↑</a></div></footer>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="同一份行业研究如何适配管理层、客户与技术人员：读者目标、证据复核、内容取舍、AI 辅助图表与人工结论表达。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="同一份行业研究，如何适配管理层、客户与技术人员"><meta property="og:description" content="从资料完整性转向读者决策：行业研究的结构、证据与表达。"><meta property="og:url" content="https://zhangyh066.github.io/blog/industry-research-audience/">
+  <title>同一份行业研究，如何适配不同读者 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/industry-research-audience/"><link rel="alternate" hreflang="en" href="en.html"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航"><a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 007 · INDUSTRY RESEARCH · EVIDENCE & NARRATIVE</div>
+      <h1>同一份行业研究，<br>如何适配管理层、客户与技术人员</h1>
+      <p class="article-subtitle">研究资料可以共用，但汇报结构不能共用。本文记录如何根据读者目标安排结论、痛点、技术细节与资源安排，并通过 Agent 搜集和复核证据、人工迭代表达来形成最终报告。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 25 分钟</span></div>
+      <div class="article-links"><a class="underlined-link" href="en.html" lang="en">Read in English ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录"><span>IN THIS NOTE</span><ol>
+        <li><a href="#audience">先确定读者任务</a></li><li><a href="#management">管理层：结论与时间</a></li><li><a href="#clients">客户：痛点与证据</a></li><li><a href="#technical">技术人员：方案与资源</a></li><li><a href="#sources">资料搜索与复核</a></li><li><a href="#scope">覆盖范围收敛</a></li><li><a href="#structure">同一材料多套结构</a></li><li><a href="#ai">AI 辅助的边界</a></li><li><a href="#charts">图表与结构化内容</a></li><li><a href="#writing">标题、结论与话术</a></li><li><a href="#review">汇报前复核</a></li><li><a href="#summary">方法总结</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#audience">先确定读者任务</a></li><li><a href="#management">管理层：结论与时间</a></li><li><a href="#clients">客户：痛点与证据</a></li><li><a href="#technical">技术人员：方案与资源</a></li><li><a href="#sources">资料搜索与复核</a></li><li><a href="#scope">覆盖范围收敛</a></li><li><a href="#structure">同一材料多套结构</a></li><li><a href="#ai">AI 辅助的边界</a></li><li><a href="#charts">图表与结构化内容</a></li><li><a href="#writing">标题、结论与话术</a></li><li><a href="#review">汇报前复核</a></li><li><a href="#summary">方法总结</a></li></ol></details>
+
+        <h2 id="audience">01. 先确定读者任务，再决定研究结构</h2>
+        <p>行业研究常见的失败不是资料不够，而是把同一份完整材料分别交给管理层、客户和技术人员，希望每个人自己找到重点。实际上，他们面对的任务并不相同。</p>
+        <p>管理层要决定讨论什么、何时投入以及由谁负责；客户要判断你是否理解他的痛点；技术人员则要评估方案是否可行、公司是否愿意投入资源，以及后续怎样安排。</p>
+        <p>因此，研究工作在写作之前要先确定三个变量：</p>
+        <ul>
+          <li><strong>读者</strong>：谁会用这份材料？</li>
+          <li><strong>任务</strong>：他需要据此讨论、判断或执行什么？</li>
+          <li><strong>证据</strong>：哪些材料足以支持这些判断？</li>
+        </ul>
+        <p>资料池可以相同，但进入不同版本报告的内容、顺序和详略应该不同。</p>
+
+        <h2 id="management">02. 管理层：结论优先，时间点与资源安排优先</h2>
+        <p>面向管理层时，基础概念和完整技术背景往往不占主要篇幅。读者需要先看到现在最值得讨论的问题，以及继续拖延可能错过的时间窗口。</p>
+        <p>比较合适的顺序是：</p>
+        <pre><code>核心判断
+→ 关键痛点或业务变化
+→ 可选路径及其代价
+→ 需要协调的资源与下一步</code></pre>
+        <p>“行业规模很大”并不能直接支持行动。更有用的是说明：哪一项变化已经发生，为什么现在需要讨论，以及不处理会影响什么。</p>
+        <h3>技术方案如何保留</h3>
+        <p>技术内容可以省略细节，但不能完全失去约束。如果某项方案需要数据、系统、人员或外部合作，应把资源要求放在决策项旁边，而不是放在附录最后才说明。</p>
+        <p>管理层版本中的一页可以只有三项：</p>
+        <div class="table-wrap"><table><thead><tr><th>内容</th><th>回答的问题</th></tr></thead><tbody>
+          <tr><td>当前判断</td><td>最值得讨论的是什么？</td></tr>
+          <tr><td>时间窗口</td><td>为什么现在讨论，而不是下个季度？</td></tr>
+          <tr><td>资源约束</td><td>需要谁投入、协调什么、先做什么？</td></tr>
+        </tbody></table></div>
+        <p>基础信息可以留在备份页，供追问时使用，不必挤进主线。</p>
+
+        <h2 id="clients">03. 客户：痛点优先，专业性体现在问题定义与证据</h2>
+        <p>面向客户时，完整行业介绍仍然需要，但不应先展示自己的资料量。更有效的起点是客户正在面对的问题，以及这个问题为什么在现有流程中难以处理。</p>
+        <p>客户版本通常按以下顺序组织：</p>
+        <pre><code>客户场景与痛点
+→ 痛点的业务影响
+→ 行业证据与可比案例
+→ 可选解决路径及适用条件</code></pre>
+        <p>专业性不是把行业术语写得更密，而是能够准确说出痛点边界：它发生在哪个环节、影响哪些角色、为什么原有方法无法解决。</p>
+        <h3>痛点可以放大，但不能夸大</h3>
+        <p>为了引起讨论，可以把痛点放在前面，但每一个影响都应有证据或明确假设。无法证明“会造成巨大损失”时，可以写成具体流程成本、查询困难、响应延迟或数据缺口，而不是虚构一个惊人的数字。</p>
+        <p>行业全貌和竞争格局可以保留为背景，用来证明方案并非只适用于单一客户。背景服务痛点，不应反过来要求客户先理解整个行业。</p>
+
+        <h2 id="technical">04. 技术人员：方案、投入与实施约束都要讲清</h2>
+        <p>技术讨论不能只展示概念图。读者需要知道方案怎样实现、公司为何愿意投入、需要哪些资源，以及哪些约束可能导致方案无法落地。</p>
+        <p>技术版本的内容可以分为三组：</p>
+        <div class="table-wrap"><table><thead><tr><th>部分</th><th>主要内容</th></tr></thead><tbody>
+          <tr><td>实现方案</td><td>数据流、系统结构、模型或工具、接口和关键处理规则</td></tr>
+          <tr><td>投入与支持</td><td>公司关注度、数据与平台资源、人员分工和外部协作</td></tr>
+          <tr><td>实施约束</td><td>数据质量、访问权限、性能、维护成本、人工复核与失败路径</td></tr>
+        </tbody></table></div>
+        <p>三部分比重可以接近，而不是只把技术架构图放在中心。资源支持和实施约束决定了架构图能否真正运行。</p>
+        <h3>自己至少要懂</h3>
+        <p>技术汇报不能只复制模型或工具的介绍。至少要能回答：输入是什么、输出是什么、为什么这样拆解、错误在哪里被发现、谁负责最后验收。无法回答这些问题时，再漂亮的架构图也很难经受追问。</p>
+
+        <h2 id="sources">05. 资料搜索与复核：Agent 扩大覆盖，子 Agent 检查证据</h2>
+        <p>资料搜集可以使用 Agent 完成，但搜集和采用是两个阶段。搜索代理负责找到候选材料，复核代理负责检查材料是否适合当前论点。</p>
+        <h3>复核项目</h3>
+        <div class="table-wrap"><table><thead><tr><th>检查项</th><th>需要排除的问题</th></tr></thead><tbody>
+          <tr><td>来源可靠性</td><td>自媒体转述代替原始公告、来源无法定位</td></tr>
+          <tr><td>时间有效性</td><td>旧数据被当成当前趋势、政策或价格已经变化</td></tr>
+          <tr><td>对象与口径</td><td>公司、行业、地区、指标单位和统计区间认错</td></tr>
+          <tr><td>结论支持度</td><td>材料只描述现象，却被写成因果或预测</td></tr>
+          <tr><td>来源独立性</td><td>多个页面实际转载同一信息，却被当成多源交叉验证</td></tr>
+          <tr><td>原文完整性</td><td>只看搜索摘要，没有回到原始文档核对语境</td></tr>
+        </tbody></table></div>
+        <p>复核代理可以返回“可用、需补证、不可用”的清单，并说明原因，而不是只给材料一个模糊的相关性分数。</p>
+        <p>最终是否采用仍由懂业务和技术的人判断。AI 提供候选和检查结果，不直接决定报告结论。</p>
+
+        <h2 id="scope">06. 覆盖范围收敛：完整行业不等于有效研究</h2>
+        <p>初稿往往希望覆盖整个行业，但读者真正需要的可能是其中一个环节、几家公司或一个决策问题。覆盖越广，证据越容易变薄。</p>
+        <p>范围收敛可以按四个维度进行：</p>
+        <ul>
+          <li>讨论对象：管理层、客户还是技术人员；</li>
+          <li>核心问题：需要判断、解释还是执行；</li>
+          <li>证据可获得性：哪些环节有可靠公开材料；</li>
+          <li>外部合作：第三方智库或数据渠道能否补齐关键空白。</li>
+        </ul>
+        <p>如果某一环节只有宣传材料而缺少可核查数据，可以缩小范围，而不是为了完整行业图谱强行下结论。与第三方智库沟通信息渠道的作用，也应该体现在补足证据，而不只是增加更多页面。</p>
+        <h3>删除内容的判断</h3>
+        <p>公司、产业环节、数据来源和图表都可能需要删除。最难处理的通常不是重复资料，而是“看起来很重要但与当前问题关系不大”的内容。判断标准应是它是否改变读者理解或决策，而不是作者搜集它花了多少时间。</p>
+
+        <h2 id="structure">07. 同一材料多套结构：变化的是叙事顺序，不是事实</h2>
+        <p>不同版本的报告可以共享证据池和数据表，但不能改变事实本身。变化的是读者先看到什么、哪些内容进入主线、哪些内容进入附录。</p>
+        <div class="table-wrap"><table><thead><tr><th>内容</th><th>管理层</th><th>客户</th><th>技术人员</th></tr></thead><tbody>
+          <tr><td>核心结论</td><td>开头直接给出</td><td>从客户痛点引出</td><td>与方案一起解释</td></tr>
+          <tr><td>行业背景</td><td>压缩为必要变化</td><td>用于证明痛点具有普遍性</td><td>保留技术所需口径</td></tr>
+          <tr><td>技术方案</td><td>保留资源与约束</td><td>保留能解决痛点的部分</td><td>详细展开</td></tr>
+          <tr><td>数据与证据</td><td>支持当前决策</td><td>支持痛点和解决路径</td><td>支持实现与验证</td></tr>
+          <tr><td>资源安排</td><td>进入主结论</td><td>按合作条件说明</td><td>进入实施计划</td></tr>
+        </tbody></table></div>
+        <p>这种方法比“把同一份 PPT 换几个标题”更有效，因为读者的决策路径已经不同。</p>
+
+        <h2 id="ai">08. AI 辅助的边界：不把所有判断都交给模型</h2>
+        <p>AI 可以搜索、整理、归纳和生成候选表达，但它不知道当前讨论对象真正关心什么，也不知道哪些话在特定会议中会产生什么影响。</p>
+        <p>更合适的分工是：</p>
+        <ul>
+          <li>人先确定读者、核心问题和叙事结构；</li>
+          <li>Agent 负责资料候选、内容检查和结构化处理；</li>
+          <li>人判断证据是否足够、结论是否成立、哪些内容应该删除；</li>
+          <li>AI 再辅助形成图表和表达，人继续迭代到可用为止。</li>
+        </ul>
+        <p>所谓“AI 味”通常不是因为使用了 AI，而是报告里保留了模型生成的通用结构、空泛判断和没有对象感的正确废话。解决办法不是完全手写，而是让人的判断进入结构和结论。</p>
+
+        <h2 id="charts">09. 图表与结构化内容：可以迭代，不必推倒重写</h2>
+        <p>AI 在整理数据表、生成候选图表和统一格式方面很有效。只要底层数据可靠，就没有必要为了证明独立性而全部手工重做。</p>
+        <p>但图表进入报告前，仍需检查：</p>
+        <ul>
+          <li>图表是否回答当前问题，而不是只展示数据；</li>
+          <li>指标、时间、单位和样本范围是否一致；</li>
+          <li>图表是否会误导读者把相关当因果；</li>
+          <li>复杂图形是否比简单表格更难理解；</li>
+          <li>管理层和客户是否能直接读出重点。</li>
+        </ul>
+        <p>如果图表不能支持当前结论，应删掉或换成更简单的形式，而不是因为它制作精美就保留。</p>
+
+        <h2 id="writing">10. 标题、结论与汇报话术由人完成最后一版</h2>
+        <p>非结构化内容最容易暴露模板化表达，尤其是标题、核心结论和汇报话术。AI 可以给出候选，但最终表述需要人来修改，使其符合讨论对象和会议语境。</p>
+        <h3>标题</h3>
+        <p>标题应说明当前判断或问题，避免“赋能”“重塑”“深度解析”“全面洞察”等没有信息量的词。管理层标题可以更接近决策，客户标题更接近痛点，技术标题更接近方案与验证。</p>
+        <h3>结论</h3>
+        <p>结论需要包含适用范围和必要限制。不能只写“市场巨大、前景广阔”，而要说明目前哪些证据支持哪一项判断，还有哪些部分不能确定。</p>
+        <h3>汇报话术</h3>
+        <p>汇报稿不是把页面文字再读一遍，而是告诉听众为什么这一页值得讨论、它与上一页有什么关系、下一项需要决定什么。 AI 生成后，我仍会按实际表达习惯再改一版。</p>
+
+        <h2 id="review">11. 汇报前复核：分别检查事实、结构和表达</h2>
+        <div class="table-wrap"><table><thead><tr><th>复核层</th><th>检查问题</th></tr></thead><tbody>
+          <tr><td>事实</td><td>来源、日期、单位、对象、原文和引用是否一致？</td></tr>
+          <tr><td>证据</td><td>每个关键判断是否有对应材料，是否把相关写成因果？</td></tr>
+          <tr><td>结构</td><td>当前读者能否在前三页找到重点？</td></tr>
+          <tr><td>内容</td><td>是否存在为了完整而保留、但与任务无关的段落？</td></tr>
+          <tr><td>表达</td><td>是否有通用口号、过度承诺和无法解释的技术名词？</td></tr>
+          <tr><td>执行</td><td>后续动作、负责人、资源与时间是否清楚？</td></tr>
+        </tbody></table></div>
+        <p>管理层还要确认时间窗口，客户还要确认痛点是否准确，技术人员还要确认实现与资源是否可行。一个版本无法替代这三种检查。</p>
+
+        <h2 id="summary">12. 方法总结</h2>
+        <p>行业研究的核心交付不是一份“完整 PPT”，而是帮助不同读者理解问题并继续讨论。材料可以复用，结构必须针对读者重新组织。</p>
+        <p>Agent 适合扩大资料覆盖和检查证据，AI 适合处理结构化数据与图表。人则需要决定讨论对象、研究范围、结论表达和最终采用哪些内容。</p>
+        <p>这种分工不会消除 AI 的痕迹，但能避免把模型生成的通用答案误当成自己的研究结论。真正需要保留的是可核查的证据、读者能够理解的重点，以及可以继续执行的建议。</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>

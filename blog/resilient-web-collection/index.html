@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="从一次性脚本到可持续采集任务：按信源设置请求预算、失败状态、即时落盘、验证码停止、业务筛选与结构化 Excel 交付。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="从一次性脚本到可持续采集任务：调度、失败状态与数据验收"><meta property="og:description" content="默认 AI 代码能运行一次之后，怎样补齐持续运行所需的工程机制。"><meta property="og:url" content="https://zhangyh066.github.io/blog/resilient-web-collection/">
+  <title>从一次性脚本到可持续采集任务 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/resilient-web-collection/"><link rel="alternate" hreflang="en" href="en.html"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航"><a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 008 · DATA COLLECTION · RELIABILITY</div>
+      <h1>从一次性脚本到可持续采集任务：<br>调度、失败状态与数据验收</h1>
+      <p class="article-subtitle">页面解析通常不是采集任务最难的部分。真正决定任务能否完成的是请求预算、失败处理、即时落盘、异常退出和后续数据筛选。本文记录一次持续约一周、产出数万条记录的采集流程及其调整。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 25 分钟</span></div>
+      <div class="article-links"><a class="underlined-link" href="en.html" lang="en">Read in English ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录"><span>IN THIS NOTE</span><ol>
+        <li><a href="#problem">难点是持续运行</a></li><li><a href="#defaults">默认代码的缺口</a></li><li><a href="#budget">按信源配置请求预算</a></li><li><a href="#states">失败状态与停止</a></li><li><a href="#persistence">即时落盘与恢复</a></li><li><a href="#blocking">验证码与登录要求</a></li><li><a href="#filtering">业务筛选而非技术纠错</a></li><li><a href="#excel">结构化 Excel 交付</a></li><li><a href="#validation">采集结果验收</a></li><li><a href="#vibe">Vibe coding 修改点</a></li><li><a href="#boundaries">权限与可持续性</a></li><li><a href="#review">方法回顾</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#problem">难点是持续运行</a></li><li><a href="#defaults">默认代码的缺口</a></li><li><a href="#budget">按信源配置请求预算</a></li><li><a href="#states">失败状态与停止</a></li><li><a href="#persistence">即时落盘与恢复</a></li><li><a href="#blocking">验证码与登录要求</a></li><li><a href="#filtering">业务筛选而非技术纠错</a></li><li><a href="#excel">结构化 Excel 交付</a></li><li><a href="#validation">采集结果验收</a></li><li><a href="#vibe">Vibe coding 修改点</a></li><li><a href="#boundaries">权限与可持续性</a></li><li><a href="#review">方法回顾</a></li></ol></details>
+
+        <h2 id="problem">01. 难点是持续运行，不是写出一次请求</h2>
+        <p>采集任务最容易演示的是：发一个请求、解析一个页面、保存一条记录。真正困难的是让同一套逻辑在多个网站、失败和长周期运行中仍然可用。</p>
+        <p>本次任务持续约一周，原始产出为数万条记录。目标网站公开可访问，但对自动请求有严格的频率和访问控制。固定间隔并不能保证稳定，反而多次出现验证码、登录要求和 IP 封禁。</p>
+        <p>因此，文章关注的不是如何解析某个页面，而是四个工程问题：</p>
+        <ul>
+          <li>每个信源可以承受怎样的请求频率？</li>
+          <li>任务失败后从哪里恢复，哪些错误不能重试？</li>
+          <li>已经抓到的数据如何不丢失、不重复？</li>
+          <li>最终交付的数据是否符合使用要求？</li>
+        </ul>
+
+        <h2 id="defaults">02. 默认 Vibe coding 方案缺了什么</h2>
+        <p>初始代码能够快速完成抓取逻辑，但连续运行时暴露了三个直接问题：</p>
+        <ul>
+          <li><strong>没有失败队列</strong>：失败后无法分类处理，也不能从指定条目恢复；</li>
+          <li><strong>重试没有上限</strong>：同一个错误会被反复请求，进一步触发网站限制；</li>
+          <li><strong>已抓数据不立即落盘</strong>：进程中断后，前几小时的工作可能全部丢失。</li>
+        </ul>
+        <p>这些问题与模型能力无关，而是默认方案只覆盖了正常路径。可持续任务需要先把异常路径写成明确状态，再讨论选择器和字段解析。</p>
+        <h3>正常路径与任务路径要分开</h3>
+        <p>单次请求成功只能说明解析有效，不能证明任务可靠。真正的任务路径应该是：</p>
+        <pre><code>读取待处理项
+→ 请求与解析
+→ 立即保存
+→ 记录完成或失败
+→ 继续、重试或停止</code></pre>
+        <p>只有这条路径能够重复执行，抓取代码才算成为任务。</p>
+
+        <h2 id="budget">03. 按信源配置请求预算，而不是全站统一频率</h2>
+        <p>不同网站对请求的承受能力差异很大。有些网站可以直接按常规方式读取，少数网站则需要非常谨慎地控制频率。模型默认给出的 20～60 秒间隔，对后者仍然过于激进。</p>
+        <p>在网站允许自动采集的前提下，请求预算至少需要包含：</p>
+        <pre><code>source_id
+request_interval_range
+batch_size
+batch_pause
+timeout
+max_retries</code></pre>
+        <p>本次调整将间隔进一步拉长，并采用小批次执行、批次间暂停的方式，让请求压力分布到更长周期。原始设置不是通用参数，而是针对具体信源和错误反馈逐步测试得到的。</p>
+        <h3>随机间隔的作用与边界</h3>
+        <p>随机间隔可以避免长期保持完全固定的请求节奏，但它不能解决所有反自动化问题，也不等于获得访问许可。更可靠的做法仍然是遵守网站规则、减少请求、缓存结果，并在出现限制时停止。</p>
+        <p>如果网站提供 `Retry-After`，应优先遵守该提示，而不是继续沿用自己的间隔猜测。</p>
+
+        <h2 id="states">04. 失败状态与停止：重试只能用于临时错误</h2>
+        <p>持续任务需要区分“可以重试的错误”和“必须停止的错误”。初始版本只有成功与失败，后面改为更明确的状态：</p>
+        <pre><code>pending → running → completed
+                 ↘ retry_limited
+                 ↘ blocked / manual_review</code></pre>
+        <p>网络超时、临时连接中断可以进入有限重试；验证码、登录要求、明确封禁则进入停止或人工检查。达到重试上限后也要停止，避免错误被无限放大。</p>
+        <h3>失败日志需要回答什么</h3>
+        <div class="table-wrap"><table><thead><tr><th>字段</th><th>用途</th></tr></thead><tbody>
+          <tr><td>条目 ID 与 URL</td><td>定位失败对象</td></tr>
+          <tr><td>错误类型与响应状态</td><td>区分解析错误、临时网络错误和访问限制</td></tr>
+          <tr><td>当前重试次数</td><td>决定是否继续或停止</td></tr>
+          <tr><td>最近成功时间</td><td>判断信源何时开始异常</td></tr>
+          <tr><td>原始响应或错误摘要</td><td>排除把验证页当正文的情况</td></tr>
+        </tbody></table></div>
+        <p>停止不是任务失败，而是防止错误请求继续扩大影响。停止原因也必须可被后续复核。</p>
+
+        <h2 id="persistence">05. 即时落盘与恢复：完成一条就保存一条</h2>
+        <p>长周期任务不能把数据只放在内存里等最后统一保存。每条成功记录立即写入 JSON，状态同步更新，进程中断后只处理未完成项。</p>
+        <p>一个最小状态记录可以是：</p>
+        <pre><code>{
+  "item_id": "example_001",
+  "status": "completed",
+  "attempts": 1,
+  "saved_at": "YYYY-MM-DD HH:mm:ss",
+  "raw_path": "raw/example_001.json"
+}</code></pre>
+        <p>失败记录与完成记录分开，重试时不会覆盖已经确认的正文。原始响应和结构化结果分开保存，便于发现是页面本身异常，还是后续解析有误。</p>
+        <h3>串行执行也可以可恢复</h3>
+        <p>当前任务只有一台设备，采用串行请求。串行降低了并发压力，也让状态更容易管理，但并不意味着可以省略落盘。完成一条、记录一条，仍然是保证一周任务可恢复的基础。</p>
+
+        <h2 id="blocking">06. 验证码与登录要求：停止，而不是继续对抗</h2>
+        <p>当网站出现验证码、登录要求或明确封禁时，继续增加请求并不可靠，也不应通过更换身份来绕过限制。即使输入信息后能够短暂继续，也可能在第二次请求时再次被封。</p>
+        <p>这类信号应被识别为访问策略变化，而不是普通网络错误：</p>
+        <ul>
+          <li>停止当前信源的任务；</li>
+          <li>保留已采集结果和失败现场；</li>
+          <li>检查网站条款、robots 和官方接口；</li>
+          <li>必要时联系网站方获取授权或改为人工下载；</li>
+          <li>评估是否可以使用其他公开来源完成相同研究。</li>
+        </ul>
+        <p>公开可浏览不等于可以绕过验证或封禁。小规模研究也不改变这一边界。本文不将更换 IP 作为可持续方案，而是把频繁封禁视为需要停止或换数据渠道的信号。</p>
+
+        <h2 id="filtering">07. 业务筛选不是技术纠错</h2>
+        <p>原始采集结果中，有些数据符合网站自身的标准格式，但不符合当前使用要求。减少这部分数据不是修复技术错误，而是按业务目标重新筛选。</p>
+        <p>处理链路可以写成：</p>
+        <pre><code>原始采集结果
+→ 去重与无效记录清理
+→ 目标字段与内容筛选
+→ 汇报用结构化 Excel</code></pre>
+        <p>数万条原始记录经过清理和筛选后，剩余不足一万条。这里的主要减少来自使用口径，而不是网站返回了错误数据。文章不将其写成“数据质量差”，而是明确区分“可采集”与“可使用”。</p>
+        <h3>筛选条件需要可解释</h3>
+        <p>每条筛选规则都应回答：这条记录为什么被排除？是重复、字段缺失、非目标类别，还是不符合当前汇报结构？如果没有这层解释，后续很难判断过滤是否误删了有效信息。</p>
+
+        <h2 id="excel">08. 结构化 Excel 交付：从机器可读转向可读、可查、可讨论</h2>
+        <p>最终交付采用结构化 Excel，便于向上汇报和人工检查。原始 JSON 适合程序恢复，Excel 则适合阅读和讨论，两者服务不同目的。</p>
+        <p>一个可检查的交付结构通常包含：</p>
+        <ul>
+          <li>记录 ID 与原始来源；</li>
+          <li>标准化后的核心字段；</li>
+          <li>采集与处理时间；</li>
+          <li>筛选状态或备注；</li>
+          <li>必要的原始文本或定位信息。</li>
+        </ul>
+        <p>剩余数据量已经降到可以人工抽查的范围，因此不需要为了展示技术能力而建立复杂审核平台。简单、可回查的结构更符合当前任务。</p>
+
+        <h2 id="validation">09. 采集结果验收：数量完成不等于任务完成</h2>
+        <p>采集结束后，需要分别检查记录完整性、内容有效性和交付一致性。</p>
+        <div class="table-wrap"><table><thead><tr><th>检查</th><th>主要问题</th></tr></thead><tbody>
+          <tr><td>重复记录</td><td>同一 URL、标题或内容是否被重复保存？</td></tr>
+          <tr><td>漏采与跳过</td><td>失败队列是否全部处理，是否有条目被静默遗漏？</td></tr>
+          <tr><td>空正文与错误页</td><td>是否把验证码、登录页或错误提示当成正文？</td></tr>
+          <tr><td>字段一致性</td><td>字段是否错位、单位是否统一、日期和类型是否有效？</td></tr>
+          <tr><td>筛选结果</td><td>被排除记录是否符合业务规则，是否误删有效内容？</td></tr>
+          <tr><td>交付文件</td><td>Excel 行数、来源和结构化字段是否与原始记录一致？</td></tr>
+        </tbody></table></div>
+        <p>本次数据复杂度有限，人工抽查已经能够覆盖主要问题。更复杂的采集则应保留固定样本集和自动校验规则，避免只凭整体感觉判断。</p>
+
+        <h2 id="vibe">10. Vibe coding 的修改点：从代码生成转向任务验收</h2>
+        <p>这次经历中，AI 默认方案的主要问题不是语法，而是缺少长期运行所需的状态与约束。修改重点因此不是“让模型再写一次”，而是逐项补齐：</p>
+        <ul>
+          <li>增加失败队列和失败原因分类；</li>
+          <li>为重试设置次数和停止条件；</li>
+          <li>每条成功后立即落盘；</li>
+          <li>按信源分别配置频率与批次；</li>
+          <li>将验证码、登录要求识别为停止信号；</li>
+          <li>将原始采集与业务筛选分开。</li>
+        </ul>
+        <p>这些改动需要在真实长周期运行中验证。单次成功运行无法证明它们有效，只有中断恢复、重复执行和异常页面处理都能通过，任务才算可交付。</p>
+
+        <h2 id="boundaries">11. 权限与可持续性：公开数据也要考虑采集方式</h2>
+        <p>是否使用公开数据，与网站是否允许自动采集是两个问题。开始任务前应检查网站条款、robots、接口文档和访问频率要求。</p>
+        <p>如果网站明确限制自动访问，优先顺序应是：</p>
+        <ol>
+          <li>官方 API、RSS 或下载渠道；</li>
+          <li>获得授权后按约定频率访问；</li>
+          <li>减少请求并复用已有缓存；</li>
+          <li>人工下载或更换公开来源；</li>
+          <li>数据规模或授权要求较高时，购买合规数据服务。</li>
+        </ol>
+        <p>这些步骤看似降低了效率，却能避免任务在每次运行后重新陷入封禁与恢复。可持续采集的目标不是完成一次大规模抓取，而是让数据获取方式可以重复。</p>
+
+        <h2 id="review">12. 方法回顾</h2>
+        <p>这次任务真正需要补齐的是任务管理，而不是更复杂的页面解析：</p>
+        <div class="table-wrap"><table><thead><tr><th>问题</th><th>对应机制</th></tr></thead><tbody>
+          <tr><td>默认频率不适配信源</td><td>按信源设置请求预算与批次暂停</td></tr>
+          <tr><td>没有失败队列</td><td>保存待处理、失败、停止与完成状态</td></tr>
+          <tr><td>重试没有上限</td><td>临时错误有限重试，访问限制直接停止</td></tr>
+          <tr><td>中断后数据丢失</td><td>每条成功立即写入 JSON，按状态恢复</td></tr>
+          <tr><td>原始数据无法直接汇报</td><td>按业务要求筛选并生成结构化 Excel</td></tr>
+          <tr><td>数量完成无法证明可用</td><td>检查重复、漏采、错误页、字段与交付一致性</td></tr>
+        </tbody></table></div>
+        <p>默认 AI 代码解决了“能请求、能解析、能保存”，后续人工修改解决的是“能持续、可恢复、可复核、可交付”。这也是本次采集流程最有价值的改进。</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>
