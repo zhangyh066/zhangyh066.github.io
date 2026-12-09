@@ -5,7 +5,7 @@ const languageToggle = document.getElementById('language-toggle');
 const languageLabel = document.getElementById('language-label');
 
 let language = root.lang === 'zh-CN' ? 'zh' : 'en';
-if (languageToggle && languageLabel) {
+if (languageToggle && languageLabel && !(languageToggle.dataset.alternateZh && languageToggle.dataset.alternateEn)) {
   try {
     const requested = new URLSearchParams(location.search).get('lang');
     const saved = localStorage.getItem('julian-journal-language');

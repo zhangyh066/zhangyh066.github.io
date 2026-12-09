@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Building FinSight: RSS ingestion, FinCUGE service reuse, BGE hybrid retrieval, event review, deterministic briefings, human evaluation and PostgreSQL runtimes for evidence-backed financial research.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="From News Collection to Evidence-backed Financial Briefings"><meta property="og:description" content="The retrieval, event review, evidence identity, evaluation boundaries and runtime design behind FinSight."><meta property="og:url" content="https://zhangyh066.github.io/blog/finsight-evidence/en.html"><meta property="og:image" content="https://zhangyh066.github.io/blog/assets/finsight-home.png">
+  <title>From News Collection to Evidence-backed Financial Briefings · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/finsight-evidence/en.html"><link rel="alternate" hreflang="zh-CN" href="./"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../../index.html#about">About</a><a href="../../index.html#experience">Experience</a><a href="../../index.html#projects">Projects</a><a class="is-current" href="../" aria-current="page">Blog</a><a href="../fiction/">Fiction</a><a href="../../index.html#reading">Reading</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 004 · FINANCIAL NLP · EVIDENCE SYSTEMS</div>
+      <h1>From News Collection to Evidence-backed Financial Briefings:<br>Building FinSight</h1>
+      <p class="article-subtitle">FinSight stores news, model outputs, event candidates and source evidence as separate objects before producing financial research views. This report covers ingestion, hybrid retrieval, event review, deterministic briefings and human evaluation.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>28 MIN READ</span></div>
+      <div class="article-links"><a class="underlined-link" href="https://github.com/zhangyh066/finsight" target="_blank" rel="noopener noreferrer">Source code ↗</a><a class="underlined-link" href="./">阅读中文版本 ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">Product goal</a></li><li><a href="#sources">Sources and rights</a></li><li><a href="#collection">Collection and refresh</a></li><li><a href="#models">Model service reuse</a></li><li><a href="#retrieval">Hybrid retrieval</a></li><li><a href="#events">Candidates and events</a></li><li><a href="#topics">Topics and aliases</a></li><li><a href="#briefing">Deterministic briefings</a></li><li><a href="#agent">Constrained research agent</a></li><li><a href="#evaluation">Human evaluation</a></li><li><a href="#runtime">Runtime and tests</a></li><li><a href="#limits">Boundaries</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>Table of contents</summary><ol><li><a href="#scope">Product goal</a></li><li><a href="#sources">Sources and rights</a></li><li><a href="#collection">Collection and refresh</a></li><li><a href="#models">Model service reuse</a></li><li><a href="#retrieval">Hybrid retrieval</a></li><li><a href="#events">Candidates and events</a></li><li><a href="#topics">Topics and aliases</a></li><li><a href="#briefing">Deterministic briefings</a></li><li><a href="#agent">Constrained research agent</a></li><li><a href="#evaluation">Human evaluation</a></li><li><a href="#runtime">Runtime and tests</a></li><li><a href="#limits">Boundaries</a></li></ol></details>
+
+        <h2 id="scope">01. Product goal: preserve the news-processing path</h2>
+        <p>FinSight is a financial research tool. It collects news, runs the existing FinCUGE models, builds retrieval indexes, proposes event candidates and produces briefings while retaining the source and state of each operation.</p>
+        <p>Instead of passing the day's news to one large model and asking for conclusions, the system separates several kinds of records:</p>
+        <ul>
+          <li>original news records and feed excerpts;</li>
+          <li>FinCUGE sentiment, category and entity outputs;</li>
+          <li>potentially related but unconfirmed article pairs;</li>
+          <li>human-confirmed events, topics and briefings;</li>
+          <li>source text, evidence IDs and revision history that can be revisited.</li>
+        </ul>
+        <p>A reader can therefore identify the article behind a briefing item, the document version behind a model result, and whether an event has actually been reviewed.</p>
+        <figure class="article-figure"><img src="../assets/finsight-home.png" alt="FinSight homepage showing news count, model inference count, BGE index and confirmed event count" width="1600" height="900" loading="lazy"><figcaption>The current verification snapshot: 313 real news records, 939 FinCUGE inferences, 313 512-dimensional BGE vectors and one confirmed event. Inference count measures completed tasks, not accuracy.</figcaption></figure>
+
+        <h2 id="sources">02. Sources and rights: public access is not full-text permission</h2>
+        <p>The current feeds are “Data Releases” and “Data Interpretation” from the National Bureau of Statistics, plus financial news from China News Service. The system stores feed summaries or necessary excerpts, not complete articles, and does not generalize these three sources to the entire financial news landscape.</p>
+        <div class="table-wrap"><table><thead><tr><th>Boundary</th><th>System behavior</th></tr></thead><tbody>
+          <tr><td>Source coverage</td><td>Feed, original URL, publication time and collection time are stored; unavailable sources are not fabricated.</td></tr>
+          <tr><td>Content scope</td><td>Excerpts are marked <code>excerpt/partial</code>, preventing full-document conclusions.</td></tr>
+          <tr><td>Usage rights</td><td><code>access_basis</code> and <code>content_rights</code> are separate; public access does not imply redistribution rights.</td></tr>
+          <tr><td>Duplicate content</td><td><code>content_hash → duplicate_of</code> records repetition, not original publisher or syndication direction.</td></tr>
+          <tr><td>Source independence</td><td><code>source_group_id</code> requires verification; the number of websites is not the number of independent sources.</td></tr>
+        </tbody></table></div>
+        <p>These fields affect research claims. Several websites republishing one announcement count as one source group, and two similarly worded reports do not automatically provide independent factual support.</p>
+        <h3>Time and identity in the news ledger</h3>
+        <p>Each record retains original publication time, collection time and a content hash. Publication describes when the material appeared; collection describes when the system saw it. When a feed provides only a date, <code>published_at_precision=date</code> prevents the stored midnight from being read as an actual release time.</p>
+        <p>Canonical URLs support idempotent writes, while content hashes identify version changes. New text under the same URL invalidates old model output and indexes. Identical text at different URLs creates only a duplicate relationship, not a conclusion about original publication.</p>
+        <p>The model result's source version can therefore be checked directly instead of inferred from the title currently shown on the page.</p>
+
+        <h2 id="collection">03. Collection and refresh separate scheduling from maintenance</h2>
+        <p>Scheduled collection is disabled by default and must be enabled explicitly. A non-reentrant lock prevents a new batch from starting before the previous one finishes. Partial failures remain <code>partial/error</code> instead of being recorded as complete.</p>
+        <p>Ingestion does not automatically complete every downstream task. A maintenance script runs the stages explicitly:</p>
+        <pre><code>Pending articles
+→ FinCUGE analysis
+→ BGE file index
+→ pgvector index
+→ Topic associations
+→ Event candidates
+→ Business migration</code></pre>
+        <p>Any failure stops the sequence. Retrieval displays <code>stale</code> rather than treating an old index as current. Daily briefings are generated separately so that successful collection is not mistaken for fully refreshed products.</p>
+        <p>Each collection batch also records start and end times, feed counts, new-item counts and error summaries. Updating the presentation of a batch summary does not rewrite the underlying articles or history.</p>
+        <p>The scheduler obtains material; the maintenance script brings derived products up to date. If a model is temporarily unavailable, news can remain stored and analysis can resume later without recollecting the batch.</p>
+        <p>Maintenance uses news IDs and content hashes to identify pending work rather than asking only whether a script ran before. Complete analysis for the current text is skipped; changed text, missing tasks and stale indexes enter the queue. Repeated maintenance therefore remains idempotent without wasting inference on unchanged material.</p>
+        <p>The model is not called when no articles need analysis. Re-running maintenance does not generate a second result for the same document version.</p>
+
+        <h2 id="models">04. Reuse FinCUGE as an independent inference service</h2>
+        <p>FinSight does not retrain a model. It calls the existing single-GPU FinCUGE HTTP service for sentiment, news classification and entity extraction. Collection, storage and the frontend therefore do not need to share one Python environment with the model.</p>
+        <p>The current 313 articles produce 939 valid inferences with zero call errors. That number represents three completed tasks per article, not accuracy or an independent sample count.</p>
+        <p>Model records include task type, raw answer, confidence, processing state and document version. If the source text changes, the old analysis is marked stale and is no longer used on the current page.</p>
+        <p>Single-instance serial inference limits throughput but avoids GPU contention and duplicate local model loading. At this scale, it is easier to operate and reproduce than a distributed inference setup.</p>
+
+        <h2 id="retrieval">05. Hybrid retrieval combines semantic neighbors with exact lexical evidence</h2>
+        <p>FinSight retrieves candidates through Chinese BGE vectors and exact lexical matching. Vectors find semantic neighbors; lexical checks establish whether a policy name, company or technical term actually appears in the text.</p>
+        <h3>Index versions</h3>
+        <p>The index uses <code>BAAI/bge-small-zh-v1.5</code> in an isolated CPU subprocess with 512 dimensions. Offline loading is enforced and LLM-related environment variables are cleared, preventing retrieval from invoking a generative model or competing for FinCUGE's GPU.</p>
+        <p>Sorted news IDs and content hashes form the manifest. <code>current.json</code> is updated atomically only after <code>documents.jsonl</code>, <code>vectors.npz</code> and <code>meta.json</code> are complete. If the news set changes, the old version returns <code>stale</code> and the API responds with 409.</p>
+        <p>An interrupted build leaves the previous directory and pointer untouched. Queries also reject a manifest mismatch. A failed index update therefore cannot silently present a partially indexed collection as if it were complete.</p>
+        <p>If the manifest is unchanged, rebuilding returns <code>already_current</code> instead of re-encoding every article. Version checks and idempotent updates therefore share the same checkpoint.</p>
+        <h3>RRF fusion</h3>
+        <p>The two rankings are combined only through Reciprocal Rank Fusion; cosine similarity and lexical counts are never added directly:</p>
+        <div class="formula"><code>RRF(d) = 1 / (60 + vector_rank)<br>       + 1 / (60 + lexical_rank), when lexical evidence exists</code></div>
+        <p>Results retain <code>semantic_score</code>, <code>lexical_score</code>, <code>recall_sources</code> and the RRF <code>score</code>. The last of these is a ranking value, not a probability of factual support.</p>
+        <p>After Chinese tokenization, a title hit contributes 3 and a body hit contributes 1. Compact phrase matching is retained for longer queries. Results can then be filtered by feed, source and publication date so semantic similarity cannot escape the declared data scope.</p>
+        <p><code>lexical_hit_count</code> reports how many candidates have lexical evidence. When it is zero, the API adds an explicit semantic-neighbor warning instead of leaving a plausible-looking title to imply direct support.</p>
+        <p>In one real query, the vector-only path placed a commemorative-coin article ahead of monetary-policy reporting. Lexical evidence brought an article containing the intended policy term back to the top. For another exact term with no direct match, the API explicitly warned that the results were only semantic neighbors and could not serve as direct factual evidence.</p>
+        <p>These mechanisms find candidates. They do not establish that two articles describe one event or that a causal relationship exists.</p>
+
+        <h2 id="events">06. Candidates and events require human confirmation</h2>
+        <p>Event association stores article pairs and their reasons as <code>needs_review</code>. Candidates do not enter official event records and do not participate in duplicate-rate or accuracy calculations.</p>
+        <p>Of 250 unique candidates, 249 await review and one is confirmed. That single confirmation describes review progress, not model precision.</p>
+        <h3>What a candidate contains</h3>
+        <p>A candidate stores the left and right articles, association reasons, creation time and review state. A reviewer can confirm the relationship as an event or reject it. Unreviewed pairs cannot be treated early as negative examples of different events.</p>
+        <p>Accepted members keep their individual source texts; no new body is generated by merging the articles. Rejected pairs and reasons are also retained so that entity, time and numeric-evidence failures can be inspected later.</p>
+        <p>Candidate generation has caps and historical retention rules, so the candidate set is not the complete universe of true event pairs. Full clustering evaluation needs a separate truth set.</p>
+        <h3>Three commonly confused measurements</h3>
+        <div class="table-wrap"><table><thead><tr><th>Measurement</th><th>Calculation</th><th>Meaning</th></tr></thead><tbody>
+          <tr><td>Review coverage</td><td>Confirmed or rejected candidates / saved candidates</td><td>How much of the candidate set has been inspected</td></tr>
+          <tr><td>Observed acceptance rate</td><td>Confirmed candidates / reviewed candidates</td><td>Acceptance within the reviewed subset</td></tr>
+          <tr><td>Event-cluster Precision / Recall</td><td>Requires a complete event truth set</td><td>Incorrect merges, excessive splitting and missed relationships</td></tr>
+        </tbody></table></div>
+        <p>Candidate Precision appears only after at least 30 valid reviews and includes a Wilson 95% interval. Event-cluster Precision and Recall also require true event pairs that never became candidates, so they remain <code>null</code>.</p>
+        <p>A current acceptance rate of 1/1 is still just one human acceptance. It is not a 100% clustering-accuracy result.</p>
+
+        <h2 id="topics">07. Topics and aliases provide filtering, not a heat index</h2>
+        <p>The topic center uses versioned aliases to connect articles with policy, industry and company topics. Matches include their location in the title or body so that readers can inspect relevance.</p>
+        <p>There are currently 337 topic associations, but broad terms such as “industry” or “company” can match too widely. Topic counts do not measure market attention and cannot be compared directly with confirmed event counts.</p>
+        <p>Topics and events therefore remain separate:</p>
+        <ul>
+          <li>topics support browsing and filtering;</li>
+          <li>event membership requires review;</li>
+          <li>alias changes are versioned so that old associations do not silently change meaning.</li>
+        </ul>
+        <p>Feed excerpts impose another limit. Relevant material without a matching title may require separate review rather than being treated as absent.</p>
+
+        <h2 id="briefing">08. Deterministic briefings organize evidence before text</h2>
+        <p>Daily briefings use a fixed template rather than an external LLM summary. Every item contains text, a state and evidence IDs, and generation checks that all referenced IDs exist.</p>
+        <p>The template contains:</p>
+        <ol>
+          <li>daily information overview;</li>
+          <li>reviewed events;</li>
+          <li>policy-related source text;</li>
+          <li>industry and technology updates;</li>
+          <li>items awaiting verification.</li>
+        </ol>
+        <p>Reviewed events link to their event record and member articles. Policy and industry items are filtered by topic and date. Review items link both articles and the reason for the candidate association.</p>
+        <h3>Briefing state is not a Boolean</h3>
+        <div class="table-wrap"><table><thead><tr><th>State</th><th>Meaning</th></tr></thead><tbody>
+          <tr><td><code>available</code></td><td>Current material supports the section, but facts are not independently verified.</td></tr>
+          <tr><td><code>partial</code></td><td>Only feed excerpts or partial content exist, preventing full-document interpretation.</td></tr>
+          <tr><td><code>needs_review</code></td><td>Candidates exist and cannot be presented as confirmed events.</td></tr>
+          <tr><td><code>missing</code></td><td>No usable material exists, so no substitute narrative is generated.</td></tr>
+        </tbody></table></div>
+        <p>Evidence IDs are checked again before saving to ensure that they point to actual records in the evidence registry. A briefing cannot contain generated text with a nonexistent citation.</p>
+        <p>Missing sections return <code>missing</code>; topics or candidates are not promoted to confirmed events. Excerpt-only feeds make the briefing <code>partial</code>. Empty dates also remain missing rather than producing the broader claim that nothing important happened.</p>
+        <p>Briefing IDs are computed from template version, date, item limit and news IDs. A changed document version creates a new record. Coverage counts and references are retained for later inspection.</p>
+
+        <h2 id="agent">09. The research agent has explicit tool boundaries</h2>
+        <p>FinSight's research assistant is not an open-ended financial chatbot. It uses deterministic routing and constrained tools, with answers generated by rules and evidence templates over at most four tool calls.</p>
+        <ul>
+          <li>Financial values can come only from EFDW's read-only interface.</li>
+          <li>Company claims require direct source matches; missing material returns <code>missing</code>.</li>
+          <li>MinerU academic retrieval informs methods, not current company events.</li>
+          <li>FinCUGE outputs remain labeled as model outputs rather than raw facts.</li>
+          <li>Unrecognized questions trigger a clarification request instead of intent guessing.</li>
+        </ul>
+        <p>Research claims use exact quote-span validation. The only current inference rule is year-over-year delta; valuation, causal analysis and earnings forecasts are outside the implementation. Multi-turn context is limited to short follow-ups within one research scene rather than long-term memory.</p>
+        <h3>Numeric comparison starts with metric, period and unit</h3>
+        <p>A number does not enter a comparison merely because it was extracted. Each claim needs a metric, period, unit and source span. Revenue growth is not asset growth, annual is not quarterly, and currency amounts are not percentages.</p>
+        <p>If those fields are unclear, the source is displayed without a consistency judgment. Different values across sources are logged as <code>numeric_conflict</code>, not as proof that one source is wrong.</p>
+        <p>Positive, pressure and background groups describe source text, not a combined operating rating. Research snapshots preserve the evidence available at creation; later news does not silently rewrite an old snapshot.</p>
+        <h3>Evidence registration and coverage coexist</h3>
+        <p>Research answers record not only citations but also the source types, events and time ranges used. Missing regulatory, judicial or industry material appears as a coverage gap rather than being hidden by confident prose.</p>
+        <p><code>original_checked</code> means the source text was inspected, not that every statement in it was independently verified. Agreement across source groups is not automatic proof either: reposts of one announcement still count as one source group.</p>
+        <p>These constraints make answers traceable, but they also define the tasks the assistant cannot perform.</p>
+
+        <h2 id="evaluation">10. Human evaluation keeps unmeasured metrics null</h2>
+        <p>The evaluation workbench lets reviewers enter sentiment, domain and entity labels independently. Model output is shown only for comparison and never becomes a gold label automatically. Reviews attach to the current document version and must be revisited after text changes.</p>
+        <figure class="article-figure"><img src="../assets/finsight-evaluation.png" alt="FinSight human evaluation workbench with no valid labels and metrics shown as uncomputed" width="1600" height="900" loading="lazy"><figcaption>The evaluation page's default state: model output does not generate labels, and Macro-F1 and exact entity matching remain uncomputed without reviews.</figcaption></figure>
+        <p>There are currently zero human news reviews, so sentiment Macro-F1, domain Macro-F1 and exact entity matching are <code>null</code>, not zero and not 100%.</p>
+        <p>Queues follow fixed feeds and sample order rather than selecting easy examples based on model answers. Label changes retain revision history, and stale document versions are excluded from current metrics.</p>
+        <h3>What information a label may use</h3>
+        <p>Most feeds provide excerpts, so labels should be based on the available passage. External search results cannot be used to produce a more plausible answer; that would test a reviewer's ability to complete facts, not the model's understanding of the supplied text.</p>
+        <p>Entity labels also distinguish a general subject from a subject tied to a specific event type. Exploratory output with <code>event_type=无</code> cannot be evaluated directly against FinESE's event-specific metric.</p>
+        <p>Retrieval and events need their own truth sets as well: classification labels cannot replace event labels, and event labels cannot replace retrieval-relevance labels. Keeping them separate prevents one kind of evidence from being borrowed by another metric.</p>
+        <p>Event review also distinguishes <code>unlabeled</code>, <code>insufficient</code>, <code>partial</code> and <code>available</code>. Thirty reviews are only the threshold for displaying candidate Precision, not for unlocking event-cluster metrics. Wilson intervals make the uncertainty of small-sample proportions visible.</p>
+        <p>Even full candidate coverage does not reveal which true event pairs never became candidates. Without that external truth, Recall remains undefined. This is the necessary distinction between candidate acceptance and event-cluster evaluation.</p>
+        <p>This does not produce an impressive model score yet, but it gives the evaluation a clean starting point: independent labels first, model claims second.</p>
+
+        <h2 id="runtime">11. Runtime and tests</h2>
+        <p>FinSight supports both file-based indexes and pgvector. Local runs can use SQLite and files; PostgreSQL features are enabled by switching the relevant repositories.</p>
+        <p>Scheduler state, briefings, agent conversation logs and topics have verified PostgreSQL runtimes. Other business data is migrated explicitly with fork protection and no default dual-write, preventing both databases from being treated as authoritative at once.</p>
+        <h3>Migration is more than changing a connection string</h3>
+        <p>SQLite and PostgreSQL differ in transactions, null handling, JSON fields, uniqueness constraints and error types. Migration requires row-level count and content checks, with the source retained as a read-only fallback. Fork protection stops old and new write paths from continuing together and producing divergent results.</p>
+        <p>pgvector handles vector retrieval only; it does not automatically become authoritative for news, events or evaluations. Keeping those models unchanged allows the file index to remain a lightweight local option.</p>
+        <p>PostgreSQL connections have explicit timeouts and startup checks through <code>pg_isready</code>. Database recovery still requires a service restart; connection recovery is not business recovery.</p>
+        <p>The backend uses FastAPI and a modular monolith; the frontend uses Next.js, React and TypeScript. Production builds and browser checks are recorded separately rather than treating a rendered page as business validation.</p>
+        <p>The backend currently has <strong>237 passing tests</strong>. Frontend type checking and production builds pass, and both backend and frontend GitHub Actions jobs are successful. Tests use temporary directories and fake adapters; real integration evidence is logged separately.</p>
+        <h3>Health checks and reproduction entry points</h3>
+        <p>The status page reports news, model, index, database and frontend readiness separately. Index files indicate readiness only; an actual query verifies retrieval. A callable model endpoint indicates availability, not classification quality.</p>
+        <p>The default local startup leaves scheduled collection disabled and does not require PostgreSQL:</p>
+        <pre><code># FastAPI with file retrieval and SQLite
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8100
+
+# Next.js
+cd web
+npm ci
+npm run typecheck
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3000</code></pre>
+        <p>Backend tests and frontend builds run separately. CI does not require FinCUGE, EFDW, MinerU or real credentials. Those services are started only for real integration checks, whose results are logged independently.</p>
+        <p>Index, model, database and frontend health states remain explicit. Missing inputs return <code>missing/partial</code> rather than fabricated news or financial values.</p>
+
+        <h2 id="limits">12. Current boundaries and next work</h2>
+        <ul>
+          <li>Limited sources cannot represent the whole financial-information landscape, complete company risk or market attention.</li>
+          <li>Feed excerpts restrict semantic checks; excerpt agreement is not full-document agreement.</li>
+          <li>Successful model calls do not establish classification accuracy. Human model and event evaluations remain incomplete.</li>
+          <li>Candidate links are not confirmed events, and topic hits are not precise classifications.</li>
+          <li>File indexes and pgvector are separate backends, and migrations still need backup, restore and rollback verification.</li>
+          <li>The service binds locally and lacks public authentication, TLS, multi-instance locking or a production deployment design.</li>
+        </ul>
+        <p>The next practical steps are broader compliant sources, consistent human annotation, retrieval and event truth sets, and only then Precision/Recall comparisons. Those foundations are required before meaningful claims about model or retrieval improvements.</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">More field notes ↑</a></div></footer>
+</body>
+</html>

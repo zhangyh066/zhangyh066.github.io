@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="EFDW 技术复盘：为 5,248 家 A 股公司构建财务实证数据仓库，涵盖公开数据采集、四层建模、公司消歧、指标计算、质量校验、样本筛选与 Stata 导出。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="5,248 家 A 股公司财务数据仓库：四层建模、指标计算与 Stata 导出"><meta property="og:description" content="从公开财务接口到可复现的实证数据集：EFDW 的架构、SQL、质量控制与研究交付。"><meta property="og:url" content="https://zhangyh066.github.io/blog/financial-data-warehouse/"><meta property="og:image" content="https://zhangyh066.github.io/blog/assets/efdw-overview.png">
+  <title>5,248 家 A 股公司财务数据仓库 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/financial-data-warehouse/"><link rel="alternate" hreflang="en" href="en.html"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航"><a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 005 · DATA WAREHOUSE · EMPIRICAL FINANCE</div>
+      <h1>5,248 家 A 股公司财务数据仓库：<br>四层建模、指标计算与 Stata 导出</h1>
+      <p class="article-subtitle">EFDW 将公开财务接口整理为可用于实证研究的企业—年度面板，并提供指标计算、样本筛选、质量检查和数据导出。本文记录数据获取、SQL 建模、公司消歧和研究交付的实现。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 28 分钟</span></div>
+      <div class="article-links"><a class="underlined-link" href="https://github.com/zhangyh066/financial-empirical-data-warehouse" target="_blank" rel="noopener noreferrer">查看源代码 ↗</a><a class="underlined-link" href="en.html" lang="en">Read in English ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">研究交付目标</a></li><li><a href="#ingestion">公开数据获取</a></li><li><a href="#layers">四层数仓</a></li><li><a href="#schema">字段与面板</a></li><li><a href="#entities">公司实体消歧</a></li><li><a href="#metrics">指标与窗口</a></li><li><a href="#models">风险与杜邦</a></li><li><a href="#quality">数据质量闸门</a></li><li><a href="#research">研究样本处理</a></li><li><a href="#export">导出与变量字典</a></li><li><a href="#runtime">运行与验证</a></li><li><a href="#limits">数据限制</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#scope">研究交付目标</a></li><li><a href="#ingestion">公开数据获取</a></li><li><a href="#layers">四层数仓</a></li><li><a href="#schema">字段与面板</a></li><li><a href="#entities">公司实体消歧</a></li><li><a href="#metrics">指标与窗口</a></li><li><a href="#models">风险与杜邦</a></li><li><a href="#quality">数据质量闸门</a></li><li><a href="#research">研究样本处理</a></li><li><a href="#export">导出与变量字典</a></li><li><a href="#runtime">运行与验证</a></li><li><a href="#limits">数据限制</a></li></ol></details>
+
+        <h2 id="scope">01. 研究交付目标：减少重复的数据准备</h2>
+        <p>财务实证研究经常从公司代码、年份、三张报表和行业信息开始。真正耗时的部分通常不是回归，而是多表连接、公司更名、指标口径、缺失值和样本筛选。</p>
+        <p>EFDW 的交付物因此不是单纯的可视化看板，而是一套可以重复生成的企业—年度面板：</p>
+        <ul>
+          <li>5,248 家沪深 A 股公司，2018–2025 年报范围；</li>
+          <li>ODS → DWD → DWS → ADS 四层数据；</li>
+          <li>20 多项财务指标、滞后项和风险模型；</li>
+          <li>公司历史名称匹配与财务勾稽检查；</li>
+          <li>样本筛选、缩尾、行业聚合和 Stata/CSV 导出。</li>
+        </ul>
+        <p>前端只是这套数据的检查入口。更底层的目标是：同一批输入可以重建同一套表，研究者不必每次重新写一遍清洗逻辑。</p>
+        <figure class="article-figure"><img src="../assets/efdw-overview.png" alt="EFDW 样本概览与描述性统计页面" width="1280" height="720" loading="lazy"><figcaption>样本概览页将公司数、研究窗口、观测值与描述性统计放在同一界面，用于检查当前样本是否符合预期。</figcaption></figure>
+
+        <h2 id="ingestion">02. 公开数据获取：多源接口组成同一套输入</h2>
+        <p>项目不依赖 CSMAR 或 Wind 账号，使用 akshare 连接交易所官网、东方财富和新浪财经等公开来源。不同来源负责不同字段，而不是让一个接口承担所有数据。</p>
+        <div class="table-wrap"><table><thead><tr><th>数据</th><th>来源与获取方式</th><th>注意事项</th></tr></thead><tbody>
+          <tr><td>公司清单与上市日期</td><td>沪深北交易所公开清单</td><td>代码统一为六位字符串，名称做 NFKC 规范化</td></tr>
+          <tr><td>财务三表</td><td>东方财富按报告期批量接口</td><td>按年份缓存，失败指数退避重试</td></tr>
+          <tr><td>年末总市值</td><td>东方财富估值分析接口</td><td>按交易日批量获取</td></tr>
+          <tr><td>行业代码</td><td>深交所、北交所官方字段与东财行业名</td><td>上交所部分使用近似映射，不能与官方代码混称</td></tr>
+          <tr><td>流动项目、留存收益、利息费用</td><td>新浪财经逐股补充</td><td>耗时较长，支持断点续抓，也可跳过</td></tr>
+        </tbody></table></div>
+        <p>抓取层最终输出与模拟数据完全同构的三张 CSMAR 风格 CSV。下游导入、DWD 清洗和 DWS 指标计算不需要知道某个字段来自哪个网站，也不需要为公开接口另写一套流程。</p>
+        <h3>缓存与补充抓取</h3>
+        <p>全市场批量抓取约需 10 分钟；逐股补充流动资产、流动负债、留存收益和利息费用约需 1 小时，使用 4 个线程。中间结果写入 <code>data/raw/akshare_cache/</code>，中断后从已有缓存继续。</p>
+        <p><code>--skip-enrich</code> 可以只跑批量数据，但相关指标会保留为 NULL，不会用估计值补齐。北交所财务数据不在东财批量接口覆盖范围内，北交所公司只保留在公司维度中，这是当前数据覆盖限制。</p>
+        <h3>为什么保留 CSMAR 风格字段作为中间协议</h3>
+        <p>公开接口的列名会随版本变化，抓取器先用候选列名兼容这些变化，再输出固定字段。例如：</p>
+        <pre><code>Stkcd, Accper
+F010101A  -- 总资产
+F010201A  -- 总负债
+F010301A  -- 所有者权益
+F020101A  -- 营业总收入
+F030101A  -- 净利润
+F100101C  -- 股权市值</code></pre>
+        <p>这些代码看起来不如英文名称直观，却为导入和 SQL 提供了稳定协议。更换数据源时，只需要在抓取层修改映射，不必同时修改 DWD、DWS 和导出模块。</p>
+        <p>导入前还会检查必需字段和数据库状态，避免接口返回一个空表或缺列表后，后续指标被误解为“全为 0”。</p>
+
+        <h2 id="layers">03. 四层数仓：每层只承担一种变化</h2>
+        <p>EFDW 将原始接口字段到研究数据集的变化拆成四层：</p>
+        <div class="table-wrap"><table><thead><tr><th>层</th><th>主要产物</th><th>职责</th></tr></thead><tbody>
+          <tr><td>ODS 贴源层</td><td>原始公司、财务与历史名称记录</td><td>保留输入结构，不在这里计算研究指标</td></tr>
+          <tr><td>DWD 明细层</td><td><code>dim_company</code>、<code>fact_financial</code>、<code>dim_company_names</code></td><td>字段翻译、日期与数值清洗、公司和历史名称维度</td></tr>
+          <tr><td>DWS 服务层</td><td><code>firm_year_panel</code></td><td>企业—年度宽表、财务指标、风险模型和窗口项</td></tr>
+          <tr><td>ADS 应用层</td><td>行业年度集市与 <code>data_quality_report</code></td><td>行业聚合、财务勾稽报告与应用检查</td></tr>
+        </tbody></table></div>
+        <h3>全量重建的事务与备份</h3>
+        <p>重建前自动备份数据库，只保留最近五份。DWD、DWS、ADS 的 SQL 在同一事务中执行：</p>
+        <pre><code>BEGIN TRANSACTION
+→ 补齐历史 ODS 缺列
+→ 执行 DWD 清洗
+→ 构建 DWS 面板
+→ 构建 ADS 集市与质量报告
+→ COMMIT</code></pre>
+        <p>任何一步失败都会回滚，避免旧表已经 DROP、新表却只生成一半。写连接在 <code>finally</code> 中关闭，减少异常后的锁库风险。</p>
+        <p>备份与事务解决的是两种不同风险：事务保证本次重建不会留下半成品，备份允许在重建逻辑本身有误时回到旧版本。只有回滚而没有备份，意味着错误结果一旦提交就无法恢复；只有备份而没有事务，则恢复前就可能暴露不完整数据。</p>
+        <p>历史 ODS 表如果缺列，会先自动补 NULL 列，保证旧数据仍能运行当前 SQL。真正的数据更新时，这些列再由新抓取结果填充。</p>
+        <p>这种迁移方式保留的是结构兼容性，不会猜测旧字段原本的含义。只有拿到新的真实数据后，NULL 才会变成实际值。</p>
+
+        <h2 id="schema">04. 字段与面板：先统一单位、日期和缺失语义</h2>
+        <p>DWD 将 CSMAR 风格代码翻译为可读字段，例如 <code>F010101A → assets</code>、<code>F010201A → debt</code>、<code>F010301A → equity</code>。财务数值使用 <code>TRY_CAST</code>，空列、短横线或文本值无法转换时保留 NULL。</p>
+        <p>只保留报告期月份为 12 的记录，将 <code>Accper</code> 转为日期，再提取会计年度。这样，一季报和半年报不会混入年度面板。</p>
+        <p>DWS 使用股票代码连接财务明细和公司维度，形成 <code>firm_year_panel</code>。上市日期、上市年份和行业代码同时保留，后续“剔除上市不足一年新股”和“剔除金融业”才能统一下推到 SQL。</p>
+        <h3>缺失值不按 0 处理</h3>
+        <p>比例计算统一使用 <code>NULLIF(denominator, 0)</code>。总资产不大于 0 时，Size 为 NULL；金融企业没有存货口径时，现金转换周期不计算。缺少利息费用或留存收益时，相关风险指标保留缺失。</p>
+        <p>例如宁德时代 2018 年营收增长率和资产增长率为 NULL，平台不会按 0 填补。缺失是数据状态，不是可以静默改写的数值。</p>
+
+        <h2 id="entities">05. 公司实体消歧：当前名、历史名和模糊候选</h2>
+        <p>财务数据、行业信息和外部材料中的公司名称并不总一致。A 股公司更名、曾用名和文本格式差异，都会影响跨源连接。</p>
+        <p>EFDW 在公司维度之外单独建立 <code>dim_company_names</code>，保存历史名称及起止日期，再按四级顺序解析：</p>
+        <div class="table-wrap"><table><thead><tr><th>级别</th><th>方法</th><th>返回与含义</th></tr></thead><tbody>
+          <tr><td>1</td><td>当前名称精确匹配</td><td>直接返回公司代码，match_type 为精确</td></tr>
+          <tr><td>2</td><td>历史名称精确匹配</td><td>返回当前公司及历史名称来源</td></tr>
+          <tr><td>3</td><td>子串包含匹配</td><td>作为待确认候选，置信度标记为 0.85</td></tr>
+          <tr><td>4</td><td>DuckDB Jaro-Winkler 相似度</td><td>相似度至少 0.6 时返回最高分候选</td></tr>
+        </tbody></table></div>
+        <p>模糊查询同时检查当前名和历史名，并只取一个最高分结果。接口保留 <code>match_type</code> 和相似度，让调用方知道结果来自精确匹配还是待确认候选。</p>
+        <p>这个顺序的意义在于：只有前三种方式都无法确定时，才使用模糊匹配。不能一开始就用相似度替代公司身份，否则名称相近的公司很容易被合并。</p>
+        <p>一个脱敏后的模糊匹配返回可以理解为：</p>
+        <pre><code>{
+  "stkcd": "600000",
+  "company_name": "示例公司",
+  "match_type": "Fuzzy Match",
+  "similarity": 0.83,
+  "requires_review": true
+}</code></pre>
+        <p>相似度 0.83 只表示字符串接近程度，不表示“有 83% 概率是同一家公司”。调用方仍需结合代码、日期和来源核对，尤其是历史名与其他公司现名相近的情况。</p>
+        <p>上交所公司的行业门类还包含东财行业名近似映射。实体匹配解决“这是哪家公司”，行业近似映射解决“它属于哪个门类”，两者不能互相替代。</p>
+
+        <h2 id="metrics">06. 指标与窗口函数：把研究口径写进 SQL</h2>
+        <p>DWS 将常用财务指标集中在 <code>dws_panel.sql</code> 中，避免 API、导出和前端各自实现一套公式。</p>
+        <h3>比例与增长</h3>
+        <div class="formula"><code>ROA = 净利润 / 总资产<br>ROE = 净利润 / 所有者权益<br>Lev = 总负债 / 总资产</code></div>
+        <p>成长性指标使用窗口函数按公司分区、按年份排序：</p>
+        <pre><code>(revenue - LAG(revenue, 1) OVER w)
+  / NULLIF(LAG(revenue, 1) OVER w, 0)
+
+WINDOW w AS (PARTITION BY stkcd ORDER BY year)</code></pre>
+        <p>同一窗口继续生成 L.ROA、L2.ROA、L.ROE、L.Lev 和 F.ROA，对应 Stata 中常见的滞后和超前写法。面板存在年份缺口时，LAG 取的是上一条记录，不是自动补建一个缺失年份，这一点在解释结果时需要保留。</p>
+        <h3>从报表科目到研究变量</h3>
+        <p>面板中的指标并不是只围绕 ROA 和 ROE 展开，还按研究问题分为几组：</p>
+        <div class="table-wrap"><table><thead><tr><th>组别</th><th>示例</th><th>计算时需要保留的边界</th></tr></thead><tbody>
+          <tr><td>规模与市场</td><td>Size、Lev、Tobin Q</td><td>Size 要求总资产为正；Tobin Q 还依赖年末市值</td></tr>
+          <tr><td>盈利与成长</td><td>ROA、ROE、毛利率、营收增长</td><td>分母为 0 时返回 NULL，增长依赖相邻记录</td></tr>
+          <tr><td>偿债与营运</td><td>流动比率、利息保障倍数、周转率、CCC</td><td>金融企业和缺少明细科目的公司不强行计算</td></tr>
+          <tr><td>现金流与应计</td><td>OCF/Assets、FCF/Assets、总应计</td><td>总应计使用净利润减经营现金流，不等同全部盈余管理</td></tr>
+          <tr><td>融资约束</td><td>Age、SA 指数</td><td>Age 由当前年份减上市年份，SA 使用 Size 和 Age 组合</td></tr>
+          <tr><td>滞后与超前</td><td>L.ROA、L2.ROA、F.ROA</td><td>按公司内实际记录顺序生成，不自动补建缺失年份</td></tr>
+        </tbody></table></div>
+        <p>这些指标共享同一批清洗后科目，避免一个模块用营业利润、另一个模块用净利润却都称为“经营利润”。变量含义改变时，也应该先改 SQL 和元数据，再检查导出是否同步。</p>
+        <h3>变量元数据只维护一份</h3>
+        <p>API 中的 <code>VARIABLE_META</code> 同时保存变量名、中文标签、能力分类和计算公式，驱动描述性统计、分布、导出校验和变量字典。前端看到的标签与导出时的校验因此使用同一来源。</p>
+
+        <h2 id="models">07. 风险模型与杜邦分解：模型公式之外还要写清适用范围</h2>
+        <h3>Altman Z 与新兴市场版本</h3>
+        <p>标准 Altman Z 只用于非金融企业，公式为：</p>
+        <div class="formula"><code>Z = 1.2X₁ + 1.4X₂ + 3.3X₃ + 0.6X₄ + 1.0X₅</code></div>
+        <p>风险分区采用 1.81 和 2.99 两个阈值。新兴市场 Z'' 使用账面权益替代市值权益，阈值为 1.1 和 2.6。金融企业不计算这些指标，避免把不适用的模型直接套用。</p>
+        <h3>Ohlson O-score</h3>
+        <p>项目实现 Ohlson O-score 并计算 <code>P = 1 / (1 + e^(−O))</code>。SQL 注释明确记录了以 <code>ln(总资产)</code> 替代 <code>ln(TA/GNP)</code> 的学术常用简化，因此解读时应把它看作当前实现口径，而不是不加说明地复刻所有原始设定。</p>
+        <h3>三因子与五因子杜邦</h3>
+        <p>三因子分解为净利率、总资产周转率和权益乘数；五因子进一步加入税负担、利息负担和 EBIT 利润率。SQL 同时计算 <code>dupont_roe</code> 和 <code>dupont_roe5</code>，用于与 ROE 交叉检查。</p>
+        <figure class="article-figure"><img src="../assets/efdw-dupont.png" alt="EFDW 企业杜邦分解与风险指标页面" width="1280" height="720" loading="lazy"><figcaption>公司页将 ROE 的组成因子与风险分区一起展示，便于从指标结果回到计算公式。</figcaption></figure>
+
+        <h2 id="quality">08. 数据质量闸门：把异常变成可检查记录</h2>
+        <p>ADS 层不仅生成行业聚合，也生成 <code>data_quality_report</code>。报告按企业—年度记录检查项、严重级别和具体异常。</p>
+        <div class="table-wrap"><table><thead><tr><th>检查</th><th>级别</th><th>发现的问题</th></tr></thead><tbody>
+          <tr><td>资产 = 负债 + 权益</td><td>FAIL</td><td>会计恒等式不成立或字段映射异常</td></tr>
+          <tr><td>流动资产 ≤ 总资产、流动负债 ≤ 总负债</td><td>FAIL</td><td>报表口径或数值类型异常</td></tr>
+          <tr><td>存货、货币资金非负</td><td>FAIL</td><td>负值需要回查原始数据</td></tr>
+          <tr><td>所有者权益为正</td><td>WARN</td><td>可能资不抵债，也可能是符号问题</td></tr>
+          <tr><td>货币资金 + 存货 + 应收 ≤ 流动资产</td><td>WARN</td><td>需要检查其他流动资产科目</td></tr>
+          <tr><td>营业收入为正</td><td>WARN</td><td>可能涉及退市风险或数据缺口</td></tr>
+        </tbody></table></div>
+        <p>FAIL 和 WARN 不混用。会计恒等式和明显结构错误优先阻断，权益为负、应收应付为负等情况需要结合业务含义复核，不能一律当成抓取错误。</p>
+        <h3>没有异常记录，也不等于数据完全正确</h3>
+        <p>勾稽检查只能发现规则已经覆盖的问题。行业映射错误、公司错配、单位混用或来源字段本身错误，不一定会触发会计恒等式异常。</p>
+        <p>还需要注意 NULL 的处理：SQL 中 <code>ABS(assets - debt - equity) &gt; 0.01</code> 在任一字段为 NULL 时不会成立，因此这条缺失记录不会自动出现在 FAIL 中。数据质量页与缺失值统计需要一起阅读，不能只检查红色告警数量。</p>
+        <p>质量报告的价值在于给复核提供入口，而不是为整个数据集自动背书。</p>
+        <figure class="article-figure"><img src="../assets/efdw-quality.png" alt="EFDW 数据质量校验台" width="1280" height="720" loading="lazy"><figcaption>质量校验台按公司、年份、检查项和严重级别展示异常，避免只返回一个“数据已清洗”的状态。</figcaption></figure>
+
+        <h2 id="research">09. 研究样本处理：筛选下推，缩尾明确</h2>
+        <p>研究接口统一年份窗口、剔除金融业和剔除上市不足一年新股的处理，全部下推到 SQL WHERE 子句，避免先把全表读入内存再用 pandas 过滤。</p>
+        <pre><code>year BETWEEN ? AND ?
+AND industry_category != '金融业'
+AND year > list_year  -- 可选：剔除上市不足一年</code></pre>
+        <p>缺省年份直接查询面板中的实际最小和最大年份，不依赖写死的 2018 或 2025。</p>
+        <h3>缩尾</h3>
+        <p>双侧缩尾默认按 1% 分位数执行：</p>
+        <div class="formula"><code>lo = Q(p), hi = Q(1 − p)<br>x<sub>winsorized</sub> = clip(x, lo, hi)</code></pre>
+        <p>缩尾只作用于已声明的数值变量，不对公司代码、行业或日期做处理。变量未选择或不存在时不悄悄替换成另一列。</p>
+        <p>一个样本配置可以写成：</p>
+        <pre><code>year_min: 2020
+year_max: 2024
+exclude_financial: true
+exclude_newly_listed: true
+winsorize_pct: 0.01
+variables: roa,roe,leverage,firm_size,lag_roa</code></pre>
+        <p>它只描述样本如何生成，不代表某个固定研究结论。改变年份或是否剔除新股后，观测值、描述性统计和导出文件应一起变化，这也是页面验收需要检查的内容。</p>
+        <p>行业对标则分别记录指标方向：ROA、ROE 等越高越好，Lev 越低越好。方向写在配置中，避免前端把资产负债率也按越高越优排名。</p>
+
+        <h2 id="export">10. 导出与变量字典：让数据直接进入研究工作流</h2>
+        <p>CSV、Stata 和配方文件共用同一个数据集构建函数，保证筛选、变量和缩尾口径一致。默认导出组合包括 Size、Lev、ROA、ROE、营收增长、流动比率、总资产周转率、Tobin Q 和 L.ROA，也可以在界面调整。</p>
+        <p>Stata 导出保留变量标签和中文信息，CSV 使用 <code>utf-8-sig</code> 编码，便于中文 Excel 打开。变量字典同时给出变量名、含义和公式，避免数据交付后还要回到源码猜字段。</p>
+        <p>选择变量、筛选样本和生成文件的逻辑共用，因此导出不是对当前页面截图，而是一份可以重新计算的结构化数据。</p>
+        <p>API 还提供描述性统计、相关性矩阵、行业聚合、公司检索、数据导入和智能对齐等接口，当前共 18 个核心业务接口。前端与导出共用这些查询逻辑，避免出现“页面显示一种结果，下载又是另一种结果”。</p>
+        <p>对于回归分析，面板中的滞后项已经按公司生成，用户不需要再手工排序和拼接，但仍需根据自己的研究设计处理年份缺口和缺失值。</p>
+
+        <h3>一次完整的研究数据检查</h3>
+        <p>从原始面板到回归输入，通常可以按以下顺序检查：</p>
+        <ol>
+          <li>先确认当前公司数、年份范围和观测值，判断样本是否完整；</li>
+          <li>按研究设计选择年份、剔除金融业或新股，查看样本量变化；</li>
+          <li>检查 ROA、ROE 等核心变量的缺失比例和分布，再决定是否缩尾；</li>
+          <li>通过变量字典确认公式、滞后项和适用模型；</li>
+          <li>导出 Stata 或 CSV，并在研究工具中重新读取，核对行数、变量和标签。</li>
+        </ol>
+        <p>这套顺序把“页面上的统计结果”与“最终用于回归的数据”放在同一验收路径上。研究者仍然需要自己决定模型与样本规则，但不必猜测数仓在中间做了哪些隐藏处理。</p>
+
+        <h2 id="runtime">11. 运行与验证：只读查询、任务隔离和真实错误</h2>
+        <p>查询接口使用 DuckDB 只读连接，前端由 FastAPI 同源托管，CORS 只放行本机回环地址。数据更新和全量重建与查询分开，数据库被占用时返回 409 和可读提示，而不是无限等待。</p>
+        <p>项目已有 <code>test_metrics.py</code>、<code>test_preflight.py</code> 和 <code>test_api.py</code>，覆盖指标计算、启动预检和接口行为。数据库备份只保留最近五份，防止长期重建无限占用磁盘。</p>
+        <p>备份解决的是重建失败时能否找回旧文件，不等于已经完成生产级容灾。恢复后的表数、记录数和关键指标仍需单独核验，异地备份、多实例写入和在线恢复不在当前范围内。</p>
+        <p>前端验证不只检查截图：样本筛选、企业检索、杜邦分解、数据导出和质量校验都通过实际 API 获取结果。缺失数据库、缺少字段和更新冲突保留真实错误，不用模拟数据补齐页面。</p>
+        <p>启动预检处理另一类问题：数据库尚未生成、原始文件缺少列、SQL 文件不存在或前端资源缺失时，应先给出可定位的错误，而不是等用户点击某个指标后才发现整个流程无法运行。</p>
+        <p>指标测试关注公式和窗口边界，API 测试关注参数、只读行为和错误映射。它们不能替代真实数据源验收，但可以防止修改代码后悄悄改变已有口径。</p>
+        <p>开发与回归入口保持简单：</p>
+        <pre><code>python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -q</code></pre>
+        <p>完整数据验收还需要单独运行抓取、重建和导出，不能把不访问真实接口的单元测试当成全市场数据已经更新。</p>
+        <h3>为什么使用 DuckDB，而不是先搭一套数据库服务</h3>
+        <p>当前工作负载以本地批量重建、窗口函数、聚合查询和 pandas 导出为主。DuckDB 将数据库保存在一个文件中，备份只需复制文件，查询接口可以使用只读连接，比较适合这种研究流程。</p>
+        <p>SQL 负责数据清洗和指标计算，pandas 负责缩尾、格式转换和 Stata 输出。筛选条件尽量下推到 SQL，减少把整张面板搬进内存后再处理的成本。</p>
+        <p>这种选择也有明确边界：单文件备份不等于在线高可用，本机锁冲突处理不等于多实例并发方案，<code>synchronous</code> 和事务设置也需要结合任务中断风险理解。当前不需要为了“企业级”外观而引入一个需要额外运维的数据库服务。</p>
+        <p>项目当前定位为本机研究工具，没有公网鉴权、多租户隔离或分布式写入方案。</p>
+
+        <h2 id="limits">12. 数据限制与后续工作</h2>
+        <ul>
+          <li>东财批量接口不覆盖北交所财务数据，北交所公司目前只保留公司维度；</li>
+          <li>上交所部分行业门类来自东财行业名近似映射，不能当成交易所官方分类；</li>
+          <li>逐股补充字段耗时较长，跳过补充后相关指标为 NULL；</li>
+          <li>已退市公司不一定出现在当前交易所清单中，但历史三表存在时仍保留；</li>
+          <li>公开接口的字段和访问策略可能变化，需要持续维护列名候选与缓存；</li>
+          <li>当前是年度财务面板，不是实时行情库，也不提供交易建议；</li>
+          <li>部分风险模型存在简化口径，使用前需要检查适用范围和变量定义。</li>
+        </ul>
+        <p>后续更有价值的工作是补充北交所覆盖、提高行业映射可核验性、记录更多数据源版本，并继续把异常暴露给研究者，而不是增加一个看似完整的数字。</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>

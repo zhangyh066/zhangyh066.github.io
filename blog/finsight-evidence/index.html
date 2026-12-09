@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FinSight 技术复盘：从 RSS 新闻采集到证据化财经简报，包括 FinCUGE 服务复用、BGE 混合检索、事件复核、确定性简报、人工评估与 PostgreSQL 运行时。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="从新闻采集到证据化财经简报：FinSight 的检索、事件关联与人工评估"><meta property="og:description" content="混合检索、事件候选、证据 ID、评估边界和可复核的财经信息工程。"><meta property="og:url" content="https://zhangyh066.github.io/blog/finsight-evidence/"><meta property="og:image" content="https://zhangyh066.github.io/blog/assets/finsight-home.png">
+  <title>从新闻采集到证据化财经简报 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/finsight-evidence/"><link rel="alternate" hreflang="en" href="en.html"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航"><a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 004 · FINANCIAL NLP · EVIDENCE SYSTEMS</div>
+      <h1>从新闻采集到证据化财经简报：<br>FinSight 的检索、事件关联与人工评估</h1>
+      <p class="article-subtitle">FinSight 将新闻、模型输出、事件候选和原始证据分别保存，再生成可回查的财经信息视图。本文记录采集、混合检索、事件复核、确定性简报和人工评估的实现。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 28 分钟</span></div>
+      <div class="article-links"><a class="underlined-link" href="https://github.com/zhangyh066/finsight" target="_blank" rel="noopener noreferrer">查看源代码 ↗</a><a class="underlined-link" href="en.html" lang="en">Read in English ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">产品目标</a></li><li><a href="#sources">来源与权限</a></li><li><a href="#collection">采集与刷新</a></li><li><a href="#models">模型服务复用</a></li><li><a href="#retrieval">混合检索</a></li><li><a href="#events">候选与事件</a></li><li><a href="#topics">主题与别名</a></li><li><a href="#briefing">确定性简报</a></li><li><a href="#agent">受限研究助手</a></li><li><a href="#evaluation">人工评估</a></li><li><a href="#runtime">数据与测试</a></li><li><a href="#limits">当前边界</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#scope">产品目标</a></li><li><a href="#sources">来源与权限</a></li><li><a href="#collection">采集与刷新</a></li><li><a href="#models">模型服务复用</a></li><li><a href="#retrieval">混合检索</a></li><li><a href="#events">候选与事件</a></li><li><a href="#topics">主题与别名</a></li><li><a href="#briefing">确定性简报</a></li><li><a href="#agent">受限研究助手</a></li><li><a href="#evaluation">人工评估</a></li><li><a href="#runtime">数据与测试</a></li><li><a href="#limits">当前边界</a></li></ol></details>
+
+        <h2 id="scope">01. 产品目标：把新闻处理过程保留下来</h2>
+        <p>FinSight 面向财经信息研究。它采集新闻、运行已有 FinCUGE 模型、建立检索索引、生成事件候选和简报，同时保存每一步的来源与处理状态。</p>
+        <p>产品没有把新闻直接交给一个大模型生成“今日结论”，而是将材料分成几种不同对象：</p>
+        <ul>
+          <li>原始新闻及其 feed 摘要；</li>
+          <li>FinCUGE 的情绪、分类和主体抽取结果；</li>
+          <li>可能相关但尚未确认的新闻对；</li>
+          <li>人工确认后的事件、主题和简报；</li>
+          <li>可以回查的原文、证据 ID 和修订历史。</li>
+        </ul>
+        <p>这样做的目的很具体：用户可以知道一条简讯来自哪篇材料，模型分析对应哪个正文版本，以及事件是否经过人工确认。</p>
+        <figure class="article-figure"><img src="../assets/finsight-home.png" alt="FinSight 产品首页，展示新闻数、FinCUGE 推理数、BGE 索引和已复核事件" width="1600" height="900" loading="lazy"><figcaption>FinSight 当前验收快照：313 条真实新闻、939 次 FinCUGE 推理、313 条 512 维 BGE 索引，以及 1 个已复核事件。推理次数只表示任务完成量。</figcaption></figure>
+
+        <h2 id="sources">02. 来源与权限：公开可访问不等于全文可用</h2>
+        <p>当前 feed 为国家统计局“数据发布”“数据解读”和中国新闻网财经新闻。系统只保存 feed 摘要或必要片段，不把它们描述为完整正文，也不把三个来源外推为全网财经信息。</p>
+        <div class="table-wrap"><table><thead><tr><th>边界</th><th>系统处理</th></tr></thead><tbody>
+          <tr><td>来源覆盖</td><td>记录 feed、原始链接、发布时间和采集时间，不生成未接入来源</td></tr>
+          <tr><td>正文范围</td><td>摘要或片段标记为 <code>excerpt/partial</code>，不能据此做全文一致性判断</td></tr>
+          <tr><td>使用权限</td><td><code>access_basis</code> 与 <code>content_rights</code> 分开保存，公开可访问不自动获得转载权</td></tr>
+          <tr><td>内容重复</td><td><code>content_hash → duplicate_of</code> 只表示重复，不自动判断首发或转载方向</td></tr>
+          <tr><td>来源独立性</td><td>只有经过核查才能设置 <code>source_group_id</code>，网站数量不等于独立来源数量</td></tr>
+        </tbody></table></div>
+        <p>这些字段影响后续研究结论。例如，多家网站转载同一公告只能算一个来源组；两篇措辞相近的报道也不会自动成为相互独立的事实证明。</p>
+        <h3>新闻底账保留哪些时间与身份</h3>
+        <p>每条新闻同时保存原始发布时间、采集时间和正文哈希。发布时间表示材料何时出现，采集时间表示系统何时看到它，两者不能混用。部分来源只提供日期时，会记录 <code>published_at_precision=date</code>，存储字段中的午夜不能被解释为实际发布时刻。</p>
+        <p>规范化 URL 用于幂等写入，正文哈希用于判断版本是否改变。同一 URL 的正文发生变化时，旧模型结果和旧索引需要失效；同一内容出现在不同 URL 时，只建立重复关系，不自动决定谁是首发。</p>
+        <p>这些字段让“这条模型结果对应哪一版材料”成为可检查的问题，而不是依赖页面上当前的标题猜测。</p>
+
+        <h2 id="collection">03. 采集与刷新：调度、处理和维护分开</h2>
+        <p>定时采集默认关闭，需要显式启用。每批任务都有防重入锁，避免上一批尚未结束时再次启动相同工作。批次异常会保留 <code>partial/error</code>，不会把部分成功写成全部成功。</p>
+        <p>采集本身不会自动完成后续所有处理。新闻写入后，后续步骤由维护脚本显式串联：</p>
+        <pre><code>待分析新闻
+→ FinCUGE 分析
+→ BGE 文件索引
+→ pgvector 索引
+→ 主题关联
+→ 事件候选
+→ 业务迁移</code></pre>
+        <p>任一步失败即停止，检索页会先显示 <code>stale</code>，而不是把旧索引当成新结果。今日简报单独生成，避免采集成功后误以为所有下游产物已经更新。</p>
+        <p>每次采集还会留下批次记录，包括开始时间、结束时间、各 feed 返回数量、新增数量和错误摘要。批次摘要可以删改展示方式，但新闻与历史正文不会因为摘要更新而被重写。</p>
+        <p>调度器只负责取得材料，维护脚本负责让产物达到最新状态。把二者分开后，即使下游模型暂时不可用，也可以先保留新闻，再等模型恢复后继续处理，不必重新抓取整批数据。</p>
+        <p>刷新脚本以新闻 ID 和正文哈希判断待处理项，而不是只看“有没有运行过”。同一正文版本已经有完整分析时跳过；正文变化、模型任务缺失或索引过期时才进入队列。这样，日常维护既可以重复执行，也不会把推理成本浪费在未变化的材料上。</p>
+        <p>没有待分析新闻时，不调用模型。重复执行维护脚本也不会为同一正文版本重复生成模型结果。</p>
+
+        <h2 id="models">04. 模型服务复用：FinCUGE 作为独立推理服务</h2>
+        <p>FinSight 没有重新训练模型，而是复用已有 FinCUGE 单 GPU HTTP 服务，完成情绪、新闻分类和主体抽取。主服务与模型服务分开后，新闻采集、数据库和前端不必共享同一个 Python 环境。</p>
+        <p>当前 313 条新闻对应 939 次有效推理，调用错误为 0。这里的“939”是三个任务在 313 条材料上的完成量，不是准确率，也不是独立样本数。</p>
+        <p>模型输出保存任务类型、原始答案、置信度、处理状态和正文版本。正文更新后，旧分析会被视为过期，不继续用于当前页面。</p>
+        <p>FinCUGE 的单实例串行推理限制了吞吐，但避免了本地 GPU 并发加载和显存竞争。对当前数据规模，这比搭建分布式推理更简单，也更容易复现。</p>
+
+        <h2 id="retrieval">05. 混合检索：语义邻居与精确词法命中互补</h2>
+        <p>FinSight 使用 BGE 中文向量与精确词法两路召回。向量用于找到语义近邻，词法用于确认某个政策名、公司名或术语是否真实出现在材料中。</p>
+        <h3>索引与版本</h3>
+        <p>索引使用 <code>BAAI/bge-small-zh-v1.5</code>，在独立 CPU 子进程中运行，维度为 512。子进程强制离线加载并清理 LLM 环境变量，避免检索步骤意外调用生成模型或占用 FinCUGE 的 GPU。</p>
+        <p>新闻 ID 与正文哈希排序后生成 manifest。只有 <code>documents.jsonl</code>、<code>vectors.npz</code> 和 <code>meta.json</code> 完整写入后，才原子更新 <code>current.json</code>。新闻清单改变后，旧版本返回 <code>stale</code>，API 返回 409。</p>
+        <p>如果构建被中断，旧版本目录和当前指针仍保持原样；查询时发现清单不一致，也会拒绝继续服务。这样，索引更新失败不会表现为“新新闻已经入库，但检索悄悄少了一部分”。</p>
+        <p>重复构建且 manifest 未变时返回 <code>already_current</code>，不会再次编码全部新闻。索引因此同时具备版本校验和幂等更新两种能力，后续增量维护才有明确的检查点。</p>
+        <h3>RRF 融合</h3>
+        <p>两路结果只通过 Reciprocal Rank Fusion 合并，不把余弦相似度和词法次数直接相加：</p>
+        <div class="formula"><code>RRF(d) = 1 / (60 + vector_rank)<br>       + 1 / (60 + lexical_rank)（有词法命中时）</code></div>
+        <p>返回结果同时保留 <code>semantic_score</code>、<code>lexical_score</code>、<code>recall_sources</code> 和 RRF <code>score</code>。其中 RRF 分只用于排序，不是事实概率。</p>
+        <p>词法排名使用中文分词后的命中：标题命中计 3，正文命中计 1，长查询保留紧凑短语匹配。召回后还可以按 feed、来源和发布时间过滤，避免为了语义相似而越过数据范围。</p>
+        <p><code>lexical_hit_count</code> 表示本次有词法命中的候选数。它为 0 时，接口会额外说明当前只有语义近邻；这比在结果顶部放一个看似相关的标题更容易判断证据强度。</p>
+        <p>一次真实查询中，纯向量曾把一篇纪念币新闻排在货币政策相关报道之前。加入词法召回后，包含目标政策术语的报道回到第一。数据库对另一个精确术语没有直接命中时，API 会明确提示“只有语义近邻，不能作为直接事实证据”。</p>
+        <p>这些处理解决的是候选查找问题，不证明两条新闻讨论同一事件，更不证明因果关系。</p>
+
+        <h2 id="events">06. 候选与事件：关联建议需要人工确认</h2>
+        <p>事件关联先保存新闻对及其关联理由，状态为 <code>needs_review</code>。候选不会直接进入正式事件档案，也不会自动参与重复率或准确率计算。</p>
+        <p>当前累计 250 条唯一候选中，249 条待核查，1 条已确认。这个“1”只代表当前人工处理进度，不能被换算成模型精度。</p>
+        <h3>一条候选保存什么</h3>
+        <p>候选以新闻对为单位，保存左右两篇材料、候选原因、生成时间和复核状态。复核人可以接受为同一事件，也可以拒绝关联；尚未处理的候选不能提前算作不同事件的负样本。</p>
+        <p>候选接受后，成员材料仍保留各自原文，不把两篇新闻合并成一段无法回查的新正文。拒绝关联时，候选和拒绝理由同样保留，便于检查是主体、时间还是数字证据不支持。</p>
+        <p>由于候选生成有数量上限和历史保留策略，候选库本身不是完整的“所有真实事件对”集合。完整聚类评估还需要另外构造真值。</p>
+        <h3>三种容易混淆的指标</h3>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>计算方式</th><th>能说明什么</th></tr></thead><tbody>
+          <tr><td>评审覆盖率</td><td>已确认或已拒绝候选数 / 已保存候选数</td><td>人工检查了多少候选</td></tr>
+          <tr><td>已评审接受率</td><td>已确认候选数 / 已评审候选数</td><td>已检查样本中接受的比例</td></tr>
+          <tr><td>事件聚类 Precision / Recall</td><td>需要完整事件真值集</td><td>错并、过拆和漏检是否发生</td></tr>
+        </tbody></table></div>
+        <p>候选 Precision 只有在至少 30 条有效评审后才展示，并同时给出 Wilson 95% 区间。事件聚类 Precision/Recall 还需要检查未进入候选的真实事件对，因此当前保持 <code>null</code>。</p>
+        <p>即使当前 1/1 接受率是 100%，也只能说明一次人工接受，不能写成“聚类准确率 100%”。</p>
+
+        <h2 id="topics">07. 主题与别名：字面命中是筛选，不是市场热度</h2>
+        <p>主题中心使用版本化别名，将新闻与政策、产业或公司主题关联。别名命中会保留在标题或正文中的位置，便于用户判断这个词是否真的相关。</p>
+        <p>当前有 337 条主题关联，但“工业”“公司”等通用词可能命中过宽。主题数量不能直接解释为市场热度，也不能与已确认事件数量混用。</p>
+        <p>主题和事件因此保持分离：</p>
+        <ul>
+          <li>主题用于浏览和筛选候选材料；</li>
+          <li>事件要求人工复核成员；</li>
+          <li>主题别名变化会记录版本，旧关联不会无提示地改变含义。</li>
+        </ul>
+        <p>主题结果同样受 feed 摘要限制。标题未命中但正文可能相关的材料，需要单独复查，而不是默认视为不存在。</p>
+
+        <h2 id="briefing">08. 确定性简报：先组织证据，再决定写哪些内容</h2>
+        <p>今日简报由固定模板生成，不使用外部 LLM 摘要。每个条目包含正文、状态和证据 ID，生成时还会检查这些 ID 是否确实存在。</p>
+        <p>当前模板包括：</p>
+        <ol>
+          <li>本日信息概况；</li>
+          <li>已复核事件；</li>
+          <li>政策相关原文；</li>
+          <li>产业与科技动态；</li>
+          <li>待核查事项。</li>
+        </ol>
+        <p>已复核事件展示事件档案和成员材料；政策与产业内容按主题和日期筛选；待核查事项同时给出左右两篇材料及关联原因。</p>
+        <h3>简报状态不是一个布尔值</h3>
+        <div class="table-wrap"><table><thead><tr><th>状态</th><th>含义</th></tr></thead><tbody>
+          <tr><td><code>available</code></td><td>当前材料可以支撑该部分，但不等于所有事实已独立验证</td></tr>
+          <tr><td><code>partial</code></td><td>只有 feed 摘要或部分内容，不能按完整正文理解</td></tr>
+          <tr><td><code>needs_review</code></td><td>存在待核查候选，不能写成已确认事件</td></tr>
+          <tr><td><code>missing</code></td><td>当前没有可用材料，不生成替代性叙述</td></tr>
+        </tbody></table></div>
+        <p>证据 ID 在保存前会再次检查是否指向当前证据表中的真实记录。这样，模板不会出现“文字已经生成，但引用不存在”的简报。</p>
+        <p>没有材料时，相应部分显示 <code>missing</code>，不使用主题或候选冒充已确认事件。feed 内容只有摘要时，整份简报标为 <code>partial</code>。空日期也返回缺失，不生成“今日没有大事发生”这种超出数据范围的结论。</p>
+        <p>简报 ID 由模板版本、日期、条目数量和新闻 ID 计算，正文版本变化会形成新记录。生成过程还保留覆盖统计和引用关系，便于之后复查。</p>
+
+        <h2 id="agent">09. 受限研究助手：工具调用有明确边界</h2>
+        <p>FinSight 的研究助手不是开放金融聊天机器人。它使用确定性路由和受限工具，回答由规则与证据模板生成，最多进行 4 次工具调用。</p>
+        <ul>
+          <li>财务数值只能来自 EFDW 的只读接口；</li>
+          <li>公司结论需要原文直接命中，缺材料返回 <code>missing</code>；</li>
+          <li>MinerU 学术检索只用于研究方法，不证明企业近期事件；</li>
+          <li>FinCUGE 的情绪和主体结果作为模型输出展示，不直接当作原始事实；</li>
+          <li>无法识别问题时要求补充，不猜测用户意图。</li>
+        </ul>
+        <p>研究主张使用精确 quote span 校验，推断规则目前仅限相邻年度差值，不做估值、因果分析或盈利预测。多轮对话只保留同一研究现场的短连续上下文，不追求长期记忆。</p>
+        <h3>数值对照需要先统一指标、期间和单位</h3>
+        <p>研究板中的数值不是抓到数字就参与比较。每条主张需要能定位到指标、期间、单位和原文片段。营收增长与资产增长、年度与季度、人民币与百分比，都不能因为数字相近就放在同一列比较。</p>
+        <p>如果来源没有明确这些上下文，系统只展示原文，不执行一致性判断。不同来源数值不同也只记为 <code>numeric_conflict</code>，不自动判断哪一方为真。</p>
+        <p>积极、压力和背景只是来源文本分组，不是综合经营评级。研究快照保存当时的证据视图，后续新闻不会悄悄改写一份已经生成的历史快照。</p>
+        <h3>证据注册与覆盖信息同时存在</h3>
+        <p>研究回答不仅保存引文，还记录当前查询使用了哪些来源类型、事件和时间范围。缺少监管、司法或行业材料时，覆盖区域直接显示缺口，不用一段完整语气掩盖材料不足。</p>
+        <p><code>original_checked</code> 只表示核对过原文，不表示原文中的全部事实已独立验证。多来源组表述一致也不能自动升级为事实结论，因为同一公告的转载仍然属于一个来源组。</p>
+        <p>这些限制让助手能够解释“答案来自哪里”，同时也意味着它不能替代开放式研究。</p>
+
+        <h2 id="evaluation">10. 人工评估：没有标签时，指标就是 null</h2>
+        <p>人工评估工作台允许独立填写情绪、领域和主体标签，模型输出只作对照，不会自动变成金标。评审绑定当前正文版本，正文变化后需要重新检查。</p>
+        <figure class="article-figure"><img src="../assets/finsight-evaluation.png" alt="FinSight 人工评估工作台，当前没有有效标签，指标显示未计算" width="1600" height="900" loading="lazy"><figcaption>人工评估页的默认状态：模型结果不参与标签生成，未评审时不计算 Macro-F1 或主体严格匹配。</figcaption></figure>
+        <p>当前人工新闻评审仍为 0 条，因此情绪 Macro-F1、领域 Macro-F1 和主体严格匹配均为 <code>null</code>，而不是 0 或 100%。</p>
+        <p>评估队列按固定 feed 和固定样本顺序生成，不根据模型答案挑选“容易得分的材料”。修订历史保留标签变化，过期版本不进入当前指标。</p>
+        <h3>标注时允许使用哪些信息</h3>
+        <p>当前 feed 多数只有摘要，因此标签原则上只根据当前片段填写，不能用外部搜索结果补写一个看起来更正确的答案。否则，评估测试的是评审者能否补全事实，而不是模型能否理解给定文本。</p>
+        <p>主体标签还需要区分通用主体与特定事件主体。使用 <code>event_type=无</code> 的探索结果不能直接套用 FinESE 特定事件指标。评估对象不同，分数就不能横向比较。</p>
+        <p>对检索和事件也需要单独的真值集：模型分类标签不能代替事件标签，事件标签又不能代替检索相关性标签。把三种标签分开，后续指标才不会互相借用。</p>
+        <p>事件评审还区分 <code>unlabeled</code>、<code>insufficient</code>、<code>partial</code> 和 <code>available</code>。30 条只是开始展示候选 Precision 的小样本门槛，达到门槛也不会自动解锁事件聚类指标。Wilson 区间用于提醒读者，少量样本的比例存在不确定性。</p>
+        <p>即使评审覆盖全部候选，如果没有“哪些真实事件对没有进入候选”的外部真值，Recall 仍无法计算。这就是候选接受率与事件聚类评估之间不能省略的差别。</p>
+        <p>这套设计暂时不能提供漂亮的模型成绩，但它让后续评估有了明确的起点：先有独立标签，再讨论模型表现。</p>
+
+        <h2 id="runtime">11. 数据运行时与测试</h2>
+        <p>FinSight 同时支持文件索引和 pgvector。小规模本地运行可以使用 SQLite 和文件索引；需要 PostgreSQL 功能时，再切换相应 Repository。</p>
+        <p>调度状态、简报、Agent 会话日志和主题已验证 PostgreSQL 运行时。其余业务数据通过显式迁移和分叉保护同步，没有默认双写，避免两个数据库同时被误认为权威来源。</p>
+        <h3>迁移不是把连接字符串换掉</h3>
+        <p>SQLite 与 PostgreSQL 在事务、空值、JSON 字段、唯一约束和错误类型上并不完全相同。迁移时需要逐表核对记录数和内容，并保留源数据库作为只读回退。分叉保护用于阻止新旧两个写入路径同时继续，避免后台任务把不同结果写入不同数据库。</p>
+        <p>pgvector 只负责向量检索，不会自动替代新闻、事件或评估的权威表。检索后端可以替换，新闻与证据模型保持不变，这使文件索引仍然可以作为本地轻量方案。</p>
+        <p>PostgreSQL 连接默认有明确超时，启动前还要检查 <code>pg_isready</code>。数据库恢复后需要重新启动服务，不把连接恢复误写成自动业务恢复。</p>
+        <p>后端使用 FastAPI 和模块化单体，前端使用 Next.js、React 和 TypeScript。生产构建与浏览器验收分别记录，不用页面能打开代替业务验收。</p>
+        <p>当前后端为 <strong>237 项测试通过</strong>，前端 TypeScript 和生产构建通过，GitHub Actions 的后端与前端任务均为 success。测试使用临时目录和 Fake Adapter，真实集成结果单独记录，不混用测试夹具与真实数据。</p>
+        <h3>健康检查与复现入口</h3>
+        <p>系统状态页分别报告新闻、模型、索引、数据库和前端是否就绪。索引文件存在只说明文件就绪，实际检索还需要真实查询确认；模型接口可用也只说明调用可用，不代表分类已经通过人工评估。</p>
+        <p>本地默认启动不启用定时采集，也不依赖 PostgreSQL：</p>
+        <pre><code># FastAPI，默认文件检索和 SQLite
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8100
+
+# Next.js
+cd web
+npm ci
+npm run typecheck
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3000</code></pre>
+        <p>后端测试与前端构建分别运行，CI 不要求 FinCUGE、EFDW、MinerU 或真实密钥。只有做真实集成验收时，才启动相应服务并记录实际结果。这样，缺少外部模型的贡献者也可以先验证基础代码。</p>
+        <p>索引、模型、数据库和前端均保留健康状态，缺失时显示 <code>missing/partial</code>，不生成模拟新闻或财务值补齐页面。</p>
+
+        <h2 id="limits">12. 当前边界与后续工作</h2>
+        <ul>
+          <li>当前来源有限，不能外推为全网舆情、完整企业风险或市场热度；</li>
+          <li>feed 摘要限制了语义判断，不能把片段一致性当成全文一致性；</li>
+          <li>模型调用成功不代表分类准确，人工模型评估和事件评估仍待完成；</li>
+          <li>候选关联不等于同一事件，主题命中也不等于精确分类；</li>
+          <li>文件索引和 pgvector 是不同后端，迁移仍需备份恢复和回滚验证；</li>
+          <li>服务默认绑定本机，没有公网鉴权、TLS、多实例锁或生产部署方案。</li>
+        </ul>
+        <p>下一阶段更实际的工作是扩充合规来源、完成统一标准的人工标注、建立检索与事件真值集，再计算 Precision/Recall。只有这些基础完成后，才适合比较模型或检索方案的改进。</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>

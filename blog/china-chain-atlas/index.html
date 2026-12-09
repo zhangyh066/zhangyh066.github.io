@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ChainAtlas 技术复盘：从 34 万行客户与供应商披露到 A 股产业链图谱，涵盖数据清洗、反向索引、趋势指数、概念纯度、静态部署与浏览器验收。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="从客户与供应商披露到 A 股产业链图谱：ChainAtlas 的数据与实现">
+  <meta property="og:description" content="披露数据清洗、正反向关系索引、等权趋势、概念纯度、静态化与 386 项浏览器验收。">
+  <meta property="og:url" content="https://zhangyh066.github.io/blog/china-chain-atlas/">
+  <meta property="og:image" content="https://zhangyh066.github.io/blog/assets/china-chain-og.png">
+  <title>从客户与供应商披露到 A 股产业链图谱 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/china-chain-atlas/">
+  <link rel="alternate" hreflang="en" href="en.html">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css?v=journal-6">
+  <link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div>
+  <a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav">
+      <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航">
+      <a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+
+  <main class="article-main" id="main">
+    <header class="article-hero">
+      <div class="article-kicker">FIELD NOTE 003 · FINANCIAL DATA · VISUALIZATION</div>
+      <h1>从客户与供应商披露到 A 股产业链图谱：<br>ChainAtlas 的数据与实现</h1>
+      <p class="article-subtitle">ChainAtlas 将公司、行业、产业链环节和客户—供应商披露组织在同一套静态数据产品中。本文记录数据处理、趋势与纯度计算、前端加载和部署验收的完整过程。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 28 分钟</span></div>
+      <div class="article-links">
+        <a class="underlined-link" href="https://zhangyh066.github.io/china-chain/" target="_blank" rel="noopener noreferrer">打开 ChainAtlas ↗</a>
+        <a class="underlined-link" href="https://github.com/zhangyh066/china-chain" target="_blank" rel="noopener noreferrer">查看源代码 ↗</a>
+        <a class="underlined-link" href="en.html" lang="en">Read in English ↗</a>
+      </div>
+    </header>
+
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录">
+        <span>IN THIS NOTE</span>
+        <ol>
+          <li><a href="#scope">产品范围</a></li>
+          <li><a href="#sources">数据来源与边界</a></li>
+          <li><a href="#disclosure">披露数据清洗</a></li>
+          <li><a href="#relations">正反向关系索引</a></li>
+          <li><a href="#semantics">三种关系语义</a></li>
+          <li><a href="#trends">等权趋势指数</a></li>
+          <li><a href="#purity">概念纯度</a></li>
+          <li><a href="#frontend">静态前端与加载</a></li>
+          <li><a href="#experiment">一次预测检验</a></li>
+          <li><a href="#verification">测试与部署</a></li>
+          <li><a href="#limits">当前限制</a></li>
+          <li><a href="#review">项目回顾</a></li>
+        </ol>
+      </aside>
+
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#scope">产品范围</a></li><li><a href="#sources">数据来源与边界</a></li><li><a href="#disclosure">披露数据清洗</a></li><li><a href="#relations">正反向关系索引</a></li><li><a href="#semantics">三种关系语义</a></li><li><a href="#trends">等权趋势指数</a></li><li><a href="#purity">概念纯度</a></li><li><a href="#frontend">静态前端与加载</a></li><li><a href="#experiment">一次预测检验</a></li><li><a href="#verification">测试与部署</a></li><li><a href="#limits">当前限制</a></li><li><a href="#review">项目回顾</a></li></ol></details>
+
+        <h2 id="scope">01. 产品范围：把公司放回产业链</h2>
+        <p>公司档案和财务终端通常按代码、指标和涨跌幅组织信息。ChainAtlas 想补充另一种阅读方式：一家公司位于哪个产业环节，与同环节公司相比如何，哪些上下游关系有公开披露支撑。</p>
+        <p>产品最终形成三张叠在一起的图：</p>
+        <ul>
+          <li><strong>产业结构图</strong>：行业、环节和产业链成员；</li>
+          <li><strong>披露关系图</strong>：公司年报中明确出现的客户与供应商关系；</li>
+          <li><strong>趋势对照图</strong>：公司、所属行业和所属环节的同期表现。</li>
+        </ul>
+        <p>这三张图共享公司代码和环节归属。用户可以沿着“行业 → 环节 → 公司 → 披露关系”逐层查看，也可以反向从公司回到产业链。</p>
+        <figure class="article-figure">
+          <img src="../assets/china-chain-og.png" alt="ChainAtlas 的 A 股产业链图谱预览，展示 4,071 家公司、24 个行业和 199 个环节" width="1200" height="630" loading="lazy">
+          <figcaption>ChainAtlas 当前覆盖 4,071 家上市公司、24 个申万一级行业和 199 个环节。图片为项目生成的分享预览。</figcaption>
+        </figure>
+        <p>项目没有试图复制 Wind 或企查查的字段数量，而是把研发时间放在两个问题上：关系数据能否被核查，以及静态页面能否承载完整研究流程。</p>
+
+        <h2 id="sources">02. 数据来源与边界</h2>
+        <p>当前数据分为行情财务、行业环节、客户供应商披露和人工整理四层。各层的更新节奏与可信度不同，因此没有合并成一个“实时数据库”。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>数据层</th><th>当前覆盖</th><th>性质与处理方式</th></tr></thead>
+            <tbody>
+              <tr><td>行情与财务</td><td>公司池内行情、财务、主营构成</td><td>公开接口，保留数据截至日期</td></tr>
+              <tr><td>行业与环节</td><td>24 个行业、199 个环节</td><td>公开分类与概念板块基础上人工整理</td></tr>
+              <tr><td>客户与供应商</td><td>约 34 万行原始披露，2003–2025 年</td><td>合并报表、实名明细和集中度分别处理</td></tr>
+              <tr><td>手工价值链</td><td>151 家公司的五列价值地图</td><td>人工梳理，与披露边分层展示</td></tr>
+              <tr><td>产业链看板</td><td>27 条链、576 家唯一成员</td><td>22 条流向链与 5 条品类链分别表达</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>公司池从全市场 5,918 家中筛出 4,071 家具有明确环节归属的公司，不代表完整 A 股。供应关系原始数据来自 CNRDS 学术数据集，原始表只在本机处理，不进入 Git 仓库；仓库保留处理后的聚合和匹配结果，并单独提示数据许可边界。</p>
+        <p>行情快照截至 2026-09-22，日线与趋势截至 2026-10-12。每日自动抓取于 2026-10-15 暂停，页面直接展示这些日期，不用“持续更新中”掩盖快照状态。</p>
+
+        <h2 id="disclosure">03. 披露数据清洗：先处理报表口径，再建立关系</h2>
+        <p>原始客户和供应商表包含多种报表口径、匿名占位、合计行、关联公司和不同单位。直接把它们连成图，会把很多并不存在的供应关系画出来。</p>
+        <h3>损坏的 XLSX 元数据</h3>
+        <p>原始 Excel 的 dimension 元数据错误地标为只有一列，使用 openpyxl 按常规方式读取会丢列。管线改用 ZIP 打开工作簿，再用 XML <code>iterparse</code> 按单元格坐标逐行解析。跳过多行表头后，金额统一从元换算为万元，占比从百分数换算为 0～1 小数。</p>
+        <h3>合并报表与自关系</h3>
+        <p>只保留 <code>StateTypeCode = 1</code> 的合并报表。母公司口径下，客户或供应商经常包括自家子公司，如果保留，内部交易会被误画成独立企业之间的供应关系。</p>
+        <p>随后执行三类过滤：</p>
+        <ul>
+          <li>对手方上市代码或关联上市代码等于主体自身时，删除自环；</li>
+          <li>对手方名称包含主体简称时，按自家子公司候选剔除；</li>
+          <li>“客户一”“供应商 A”“合计”“其他”等占位名称不进入实名明细。</li>
+        </ul>
+        <p>匿名行仍然可以计入前五大客户或供应商集中度。匿名的合计行也保留，因为“未披露对方名称”不等于“没有披露集中度”。</p>
+        <h3>占比与年份</h3>
+        <p>集中度优先使用合计行；没有合计行时，再把同年明细占比求和并封顶为 1.0。实名明细取“有实名记录的最新年份”，最多五条，按占比降序排列。集中度历史和最新实名明细因此可以同时保留，不必用最新一年的关系覆盖历史。</p>
+        <h3>一组脱敏后的清洗对照</h3>
+        <p>下面四种原始记录说明了为什么“读取成功”和“可以使用”是两回事：</p>
+        <div class="table-wrap"><table><thead><tr><th>原始情况</th><th>管线处理</th><th>是否进入关系图</th></tr></thead><tbody>
+          <tr><td>合并报表中的实名客户，附金额和占比</td><td>换算单位、匹配公司代码</td><td>进入披露明细</td></tr>
+          <tr><td>母公司报表中的客户</td><td>报表口径过滤</td><td>不进入，避免混入内部关系</td></tr>
+          <tr><td>“客户一”及前五大合计占比</td><td>名称匿名，但保留合计集中度</td><td>只进入集中度，不生成实名边</td></tr>
+          <tr><td>对手方与主体具有相同上市代码</td><td>自环过滤</td><td>不进入</td></tr>
+        </tbody></table></div>
+        <p>如果只保留“名称不为空”的记录，第三种会被误当成真实公司，第二种会混入大量集团内部关系。清洗规则必须先于可视化存在。</p>
+
+        <h2 id="relations">04. 正反向关系索引：利用对方年报补齐证据</h2>
+        <p>对手方代码匹配按以下顺序进行：</p>
+        <pre><code>本身上市代码 BusinessSymbol
+→ 关联上市代码 RelatedSymbol
+→ 规范化公司名称匹配库内公司</code></pre>
+        <p>多地上市代码以分号分隔时，只选择落在公司池内的 A 股六位代码。匹配结果只保留库内公司到库内公司的边，避免把无法核验名称的外部主体混入图谱。</p>
+        <h3>反向披露的含义</h3>
+        <p>假设公司 A 在年报中将公司 B 列为客户，那么从 B 的视角看，A 是它的供应商。即使 B 自己没有披露这条关系，也可以从 A 的年报中恢复一条证据。</p>
+        <div class="formula"><code>A 披露“B 是客户” → B 的反向索引新增“A 是供应商”</code></div>
+        <p>管线将这种关系单独存入 <code>rev</code>，而不是冒充 B 自己的披露。反向记录保存来源公司、占比、金额和披露年份，并明确占比相对于来源公司的营收或采购。</p>
+        <p>脱敏后的结构类似：</p>
+        <pre><code>"rev": {
+  "asSupplierOf": [{
+    "from": "600000",
+    "name": "来源公司 A",
+    "ratio": 0.083,
+    "amount": 12500.0,
+    "year": 2024
+  }]
+}</code></pre>
+        <p>其中 <code>ratio</code> 是来源公司披露口径下的占比，不能重新解释成当前公司的收入占比。前端若需要展示“谁披露了这条边”，可以直接使用 <code>from</code>，而不必再猜关系的来源。</p>
+        <p>最终形成 1,917 条库内正向披露边和 1,857 条反向索引。公司页面可以分别展示“本公司披露”和“据对方披露”，零实名披露公司也可能通过对方年报获得关系证据。</p>
+        <p>反向索引按占比保留前 15 条，体量异常时进一步截断，并记录被截断的边数。这里的截断服务前端体积，不改变原始披露的含义。</p>
+
+        <h2 id="semantics">05. 披露、推断和人工整理必须分层</h2>
+        <p>同属一个环节不等于存在供货关系。ChainAtlas 在数据和界面中分别维护三类信息：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>信息类型</th><th>依据</th><th>展示方式</th></tr></thead>
+            <tbody>
+              <tr><td>披露关系</td><td>公司年报中的实名客户或供应商</td><td>实线，附披露年份和来源</td></tr>
+              <tr><td>结构推断</td><td>行业步进表和环节归属</td><td>虚线，仅作结构示意</td></tr>
+              <tr><td>手工价值链</td><td>151 家公司的人工梳理</td><td>独立档案，可与披露边叠加</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>这个区分也影响产品文案：页面使用“披露关系”，而不是把所有连线称为“真实供货”。未见披露不等于没有参与，匿名披露和未进入前五大也会造成缺口。</p>
+        <p>产业链看板还分成 22 条流向链和 5 条品类链。锂电、光伏等具有明确产业流向的链按上中下游展示；食品饮料、家电、有色金属等并列品类不强行添加方向箭头。</p>
+
+        <h2 id="trends">06. 等权趋势指数：比较公司、行业和环节</h2>
+        <p>趋势图的目标不是复制上证指数，而是观察一个环节内典型公司的共同变化。因此选择等权平均日收益，而不是市值加权。</p>
+        <h3>对齐不同公司的交易日</h3>
+        <p>管线先取所有公司日期的并集作为公共日期轴。停牌期间用前值填充，填充日记为 0 收益；复牌首日相对停牌前最后一个真实收盘价计算收益，保留跳空。</p>
+        <p>上市晚于轴线起点的新股，从首个交易日才进入均值，之前不补零。单日绝对收益超过 30% 的点视为异常并剔除，不把它记为 0，也不让它影响当天均值。</p>
+        <div class="formula"><code>r<sub>i,t</sub> = close<sub>i,t</sub> / close<sub>i,t−1</sub> − 1<br>index<sub>t</sub> = index<sub>t−1</sub> × (1 + mean<sub>i∈N<sub>t</sub></sub>(r<sub>i,t</sub>))，index<sub>0</sub> = 100</code></div>
+        <p>成员日收益等权平均后逐日累计，计算过程保留完整精度，输出时再保留两位小数。环节指数至少需要三家有行情数据的公司，避免用一两只股票代表整个环节。</p>
+        <h3>三个容易改变指数含义的细节</h3>
+        <ul>
+          <li><strong>停牌</strong>：填充日收益为 0，不意味着公司真实没有波动，只表示当天没有新的报价；</li>
+          <li><strong>新股</strong>：上市前不进入均值，防止把“没有上市”误当成“收益为 0”；</li>
+          <li><strong>成员变化</strong>：环节归属调整会改变指数成分，因此趋势用于结构观察，不用于严格历史回测。</li>
+        </ul>
+        <p>单日异常值被剔除后，其他成员仍参与当天均值。如果当天没有任何有效成员，指数沿用前值。这样，数据缺口不会被误写成市场上涨或下跌。</p>
+        <p>全市场、24 个行业和 199 个环节使用同一套口径。公司页面把个股、行业和环节归一到基期 100，可以直接比较相对强弱，而不必分别解读不同价格量纲。</p>
+
+        <h2 id="purity">07. 概念纯度：披露占比与文本提及分开</h2>
+        <p>“公司属于某个概念板块”不能直接说明这项业务占公司收入多少。ChainAtlas 将概念纯度设计成披露摘要，而不是投资评分。</p>
+        <h3>有主营构成时</h3>
+        <p>管线按分产品主营构成计算：</p>
+        <div class="formula"><code>purity(i,j) = Σ revenueRatio(item)，item 命中阶段 j 的关键词</code></div>
+        <p>每条产业链使用有序关键词表，更具体的阶段排在前面。例如同一产品同时涉及前驱体与回收时，只归入优先级更高的阶段，避免重复计算收入。</p>
+        <p>关键词根据实际披露文本调整，而不是只写通用行业词。例如“非光伏胶膜”不能计入光伏胶膜，“锂电池材料”在不同公司可能对应正极、负极或电解液，需要结合成员公司的披露口径处理。</p>
+        <h3>没有单列收入时</h3>
+        <p>如果主营构成中没有命中，再检查主营业务和产品文本：</p>
+        <ul>
+          <li>能够确认披露占比的，标为“披露占比”；</li>
+          <li>文本确认涉及但未单列的，标为“布局·未单列”；</li>
+          <li>没有足够证据的，标为“未见披露”，不改写成“没有业务”。</li>
+        </ul>
+        <p>两字关键词在散文匹配中噪音较高，因此需要更严格的阈值；单字别名只用于结构化主营构成，不进入全文检测。未命中成员同样写入结果，避免只展示覆盖率较好的公司。</p>
+        <h3>关键词为什么需要逐条调查</h3>
+        <p>同一个词在不同披露语境下含义并不固定。例如，“前驱体”在正极材料公司可能主要供内部使用，如果直接计入独立前驱体业务，会夸大该公司的对外收入结构。管线将前驱体阶段放在正极阶段之前，使这个产品先按更具体的业务归属处理。</p>
+        <p>“半导体”一词也可能表示设备、设计或材料。某些公司只披露到这一层级时，不能根据其股票概念强行补上更细的收入分类。只有文本或主营构成能够提供依据时，才计入相应阶段。</p>
+        <p>又如“非光伏胶膜”包含“光伏胶膜”字样，但明确是否定用途，必须排除。关键词表的维护因此不是一次性的行业词典整理，而是不断根据真实错例修正匹配边界。</p>
+
+        <h2 id="frontend">08. 静态前端与加载：把重活放在构建期</h2>
+        <p>ChainAtlas 使用原生 JavaScript、JSON 和 GitHub Pages，没有运行时数据库。数据管线在构建期完成，浏览器只读取静态文件。</p>
+        <h3>首屏拆分</h3>
+        <p>早期首页会下载完整的全市场财务文件，很多字段在首屏用不到。后来将数据拆成：</p>
+        <pre><code>data/index.json       公司索引与首屏轻量字段
+data/graph.json       行业、环节与公司成员
+data/f/{代码}.json    单家公司完整行情与财务
+data/trends/          公司、行业和环节趋势
+data/supply.json      披露关系与反向索引</code></pre>
+        <p>首屏只加载索引和图谱，进入公司页后再请求对应文件。行业页和链条页也按需读取，避免一份大文件阻塞所有页面。</p>
+        <h3>预渲染与分享</h3>
+        <p>主应用使用 hash 路由，搜索引擎和社交分享不容易读取完整内容。构建期另外为 4,071 家公司和 24 个行业生成静态文字页，同时生成 sitemap、robots.txt 和 OG 分享图。</p>
+        <p>静态页与交互页使用同一份 JSON，包含 canonical、数据日期和“在交互图谱中打开”的返回链接。这样既保留 SPA 的交互，也给搜索和纯文字阅读提供入口。</p>
+        <h3>数据健康度</h3>
+        <p>行情、历史、公司档案、趋势、链条、披露和纯度分别记录最后日期、覆盖数量与更新预期。数据过期时直接显示，不把某次成功抓取伪装成长期自动更新。</p>
+        <h3>缓存、重建与发布日期</h3>
+        <p><code>run_all.py</code> 按变化节奏组织抓取和派生任务：已有行情、行业和概念缓存优先复用，只有明确刷新时才重新请求。趋势、纯度、传导和披露等派生层可以单独重建，修改计算规则不必重新爬取全市场。</p>
+        <p>派生产物采用原子落盘，抓取中断或空结果不会覆盖旧缓存。发布时也要求数据一致性检查通过，避免半份 JSON 进入线上版本。</p>
+        <p>页面中的 <code>generatedAt</code> 表示产物生成时间，不等于行情截止时间。两者分别记录后，即使今天重新构建了页面，也不会把两个月前的行情误写成今天的数据。</p>
+
+        <h2 id="experiment">09. 一次预测检验：没有结果也影响产品方向</h2>
+        <p>项目曾尝试把 Cohen & Frazzini（2008）的“客户动量领先供应商收益”迁移到 A 股，验证披露关系是否能提供领先信号。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>检验</th><th>样本与结果</th></tr></thead>
+            <tbody>
+              <tr><td>周度池化交叉相关</td><td>约 43.8 万边—周观测；同周 r=0.2691，客户领先一周 r=0.0009</td></tr>
+              <tr><td>最优领先期分布</td><td>1,842 条披露关系；67.75% 的边最佳 lag 为同周</td></tr>
+              <tr><td>月度复刻</td><td>403 家供应商、约 2.55 万边—月；滞后一月 r=-0.0015，t=-0.24</td></tr>
+              <tr><td>五档多空组合</td><td>多空约 -0.19%/月，t=-0.63，未显示稳定收益</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>同周相关只能说明联动，不能证明客户收益领先供应商。基于这组结果，项目停止收益预测方向，把披露数据用于结构验证、关系归因和变化观察。</p>
+        <h3>为什么必须同时看多个口径</h3>
+        <p>如果只看同周相关，很容易把共同市场波动解释为供应链信息。交叉相关、最优领先期、月度复刻和分组组合分别从相关结构、时间顺序和组合收益检验同一猜想，结论不一致时就不能继续展示“预测有效”。</p>
+        <p>披露关系还存在样本选择：只有进入前五大且实名的关系才形成边，披露年份和业务变化也会影响可用样本。因此，这组阴性结果只适用于当前数据与检验窗口，不能被推广为“A 股供应链永远无效”。</p>
+        <p>这次检验没有否定供应链信息的全部价值，但帮助产品避免了把披露图谱包装成预测工具。</p>
+
+        <h2 id="verification">10. 测试与部署：检查发布产物，而不只检查源码</h2>
+        <p>数据一致性检查覆盖公司数量、JSON 可解析性、无模拟行情、行业数、静态页数量、sitemap 数量，以及 NaN/Infinity 字面量。发布流程只有在检查通过后才继续。</p>
+        <pre><code>Python 语法检查
+→ 数据一致性检查
+→ 构建 dist/
+→ 启动 dist/ 静态服务
+→ Chromium 端到端测试
+→ 部署 GitHub Pages</code></pre>
+        <p>浏览器测试在构建后的 <code>dist/</code> 上运行，覆盖路由、图表像素、数据加载、移动端布局和控制台错误。当前完整回归为 <strong>386 项断言</strong>：slim 33、feature 44、27 条产业链数据驱动测试 309。</p>
+        <p>这些测试也修复过具体问题：</p>
+        <ul>
+          <li>旧路由请求晚于新路由返回，覆盖当前页面，因此加入路由与参数双重校验；</li>
+          <li>3,749 家无手工档案的公司产生重复 404，改为用 <code>curated</code> 标记预判，不再发送无效请求；</li>
+          <li>浏览器启发式缓存导致刷新后仍显示旧页面，开发服务器统一 <code>no-store</code>，CI 直接验证构建产物；</li>
+          <li>抓取中断留下半份 JSON，改为原子落盘，空结果不覆盖缓存，失败时保留上一版。</li>
+        </ul>
+        <h3>静态检查与浏览器检查各自覆盖什么</h3>
+        <p><code>ci_check.py</code> 不启动浏览器，主要验证数据契约：公司数不少于 4,000、行业数为 24、每家公司都有行情文件、公司介绍完整、静态页与公司数一致，以及 sitemap 地址数等于 1 个首页加 24 个行业页和公司页。</p>
+        <p>它还会逐文件解析 JSON，检查截断文件和 NaN/Infinity 字面量。JavaScript 的 <code>JSON.parse</code> 不接受这些 Python 写法，因此这类问题必须在部署前拦截。</p>
+        <p>浏览器断言负责另一层：搜索能否跳转、画布是否实际绘制、移动端是否溢出、行业筛选是否恢复、控制台是否报错。静态数据正确并不保证交互可用，交互可用也不证明业务口径正确，所以两类检查都需要保留。</p>
+        <h3>浏览器测试为什么检查像素和路由，而不只检查文本</h3>
+        <p>产业链页面的关键内容很多绘制在 Canvas 或 SVG 上。仅检查 HTML 中是否存在公司名称，无法判断图谱是否真的显示出来。测试因此会比较画布不透明像素、悬停前后像素变化，以及行业筛选前后图表状态。</p>
+        <p>路由测试则覆盖旧链接兼容、公司页跳转、筛选后恢复和返回首页的滚动位置。异步请求还需要核对当前路由与参数，避免旧请求在新页面上落盘。</p>
+        <p>缓存测试在浏览器缓存开启时执行普通刷新和硬刷新，检查公司搜索与跳转是否使用最新数据。开发时关闭缓存很容易，但只有带缓存复测，才能发现用户实际会遇到的旧页面问题。</p>
+        <p>移动端在 390×844 视口下检查横向溢出、悬浮搜索、公司图谱平移和自选抽屉宽度。测试不是证明页面“看起来高级”，而是确认常用操作在不同设备上仍能完成。</p>
+        <h3>本地复核与最小运行路径</h3>
+        <p>只阅读网站不需要安装 npm 依赖。仓库已经包含生成后的静态数据，启动一个本地 HTTP 服务即可检查页面：</p>
+        <pre><code>git clone https://github.com/zhangyh066/china-chain.git
+cd china-chain
+python serve.py 8123
+# 打开 http://127.0.0.1:8123/</code></pre>
+        <p>直接双击 <code>index.html</code> 会使用 <code>file://</code>，ES Module 会被浏览器跨域策略拦截，因此不能把这种方式当成有效验收。Windows 用户也可以使用仓库自带的 <code>serve.bat</code>。</p>
+        <p>数据一致性检查可以独立运行：</p>
+        <pre><code>python pipeline/ci_check.py</code></pre>
+        <p>只有重新抓取或构建数据时，才需要 akshare、pandas 等依赖。CNRDS 原始表不存在时，可以跳过披露重建，已有静态站点仍然可运行。这条路径将“查看产品”和“重建全量数据”分开，减少新用户验证项目的成本。</p>
+        <p>数据纠错入口会携带当前页面路由、数据快照和界面语言。只有用户主动打开并提交 Issue 后，页面上下文才会发送到 GitHub。</p>
+
+        <h2 id="limits">11. 当前限制</h2>
+        <ul>
+          <li>公司池经过筛选，当前不含交通运输、商贸零售等行业，因此部分链条无法完整覆盖；</li>
+          <li>披露关系只来自前五大客户与供应商，匿名披露和未进入前五都会造成缺失；</li>
+          <li>推断边仅用于结构示意，不能引用为“谁给谁供货”的事实；</li>
+          <li>行情与趋势存在滞后，每日自动抓取目前暂停，需要恢复可控的数据更新节奏；</li>
+          <li>等权趋势会受到公司上市、退市和环节调整影响，不是严格可投资组合；</li>
+          <li>CNRDS 原始数据不随仓库发布，处理结果的使用和传播仍需遵守原许可；</li>
+          <li>代码当前未选择开源许可证，复用需要单独联系作者。</li>
+        </ul>
+        <p>前端主应用仍是单文件结构，路由级代码分割有限；测试以端到端为主，数据规则还需要继续补充独立单元测试。</p>
+
+        <h2 id="review">12. 项目回顾</h2>
+        <p>ChainAtlas 的主要工作量不在图表库，而在数据语义：合并报表与母公司报表的区别、匿名与未披露的差别、正向与反向披露的来源、披露与推断的边界，以及快照与实时的区别。</p>
+        <p>这些约束也决定了前端形态。静态 JSON、按公司拆分文件、预渲染文字页和数据健康度页，让用户无需启动后端就能检查数据，也让部署和复核使用同一份产物。</p>
+        <p>后续优先级仍然是恢复稳定更新、扩充披露年份与覆盖、保留更多可核验的分类证据，而不是继续增加无法解释的新连线。</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>

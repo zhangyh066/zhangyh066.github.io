@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Building EFDW for 5,248 A-share companies: public-data ingestion, four warehouse layers, entity resolution, financial metrics, quality gates, research samples and Stata export.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="A Financial Data Warehouse for 5,248 A-share Companies"><meta property="og:description" content="From public financial APIs to reproducible research panels: architecture, SQL, quality control and research delivery in EFDW."><meta property="og:url" content="https://zhangyh066.github.io/blog/financial-data-warehouse/en.html"><meta property="og:image" content="https://zhangyh066.github.io/blog/assets/efdw-overview.png">
+  <title>A Financial Data Warehouse for 5,248 A-share Companies · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/financial-data-warehouse/en.html"><link rel="alternate" hreflang="zh-CN" href="./"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../../index.html#about">About</a><a href="../../index.html#experience">Experience</a><a href="../../index.html#projects">Projects</a><a class="is-current" href="../" aria-current="page">Blog</a><a href="../fiction/">Fiction</a><a href="../../index.html#reading">Reading</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 005 · DATA WAREHOUSE · EMPIRICAL FINANCE</div>
+      <h1>A Financial Data Warehouse for 5,248 A-share Companies:<br>Four Layers, Metrics and Stata Export</h1>
+      <p class="article-subtitle">EFDW turns public financial interfaces into firm-year panels for empirical research, with metric calculation, sample filtering, quality checks and data export. This report covers ingestion, SQL modeling, company resolution and research delivery.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>28 MIN READ</span></div>
+      <div class="article-links"><a class="underlined-link" href="https://github.com/zhangyh066/financial-empirical-data-warehouse" target="_blank" rel="noopener noreferrer">Source code ↗</a><a class="underlined-link" href="./">阅读中文版本 ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">Research delivery goal</a></li><li><a href="#ingestion">Public-data ingestion</a></li><li><a href="#layers">Four warehouse layers</a></li><li><a href="#schema">Schema and panel</a></li><li><a href="#entities">Entity resolution</a></li><li><a href="#metrics">Metrics and windows</a></li><li><a href="#models">Risk models and DuPont</a></li><li><a href="#quality">Quality gates</a></li><li><a href="#research">Research samples</a></li><li><a href="#export">Export and dictionary</a></li><li><a href="#runtime">Runtime and tests</a></li><li><a href="#limits">Data limitations</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>Table of contents</summary><ol><li><a href="#scope">Research delivery goal</a></li><li><a href="#ingestion">Public-data ingestion</a></li><li><a href="#layers">Four warehouse layers</a></li><li><a href="#schema">Schema and panel</a></li><li><a href="#entities">Entity resolution</a></li><li><a href="#metrics">Metrics and windows</a></li><li><a href="#models">Risk models and DuPont</a></li><li><a href="#quality">Quality gates</a></li><li><a href="#research">Research samples</a></li><li><a href="#export">Export and dictionary</a></li><li><a href="#runtime">Runtime and tests</a></li><li><a href="#limits">Data limitations</a></li></ol></details>
+
+        <h2 id="scope">01. Research delivery goal: reduce repeated data preparation</h2>
+        <p>Empirical finance often starts with company codes, years, three financial statements and industry metadata. The repetitive work is usually not the regression itself, but joining tables, handling renamed companies, fixing metric definitions, treating missing values and filtering samples.</p>
+        <p>EFDW therefore delivers a reproducible firm-year panel rather than only a dashboard:</p>
+        <ul>
+          <li>5,248 Shanghai and Shenzhen A-share companies, covering annual reports from 2018 to 2025;</li>
+          <li>four data layers: ODS, DWD, DWS and ADS;</li>
+          <li>more than 20 financial metrics, lagged variables and risk models;</li>
+          <li>historical company-name matching and accounting consistency checks;</li>
+          <li>sample filtering, winsorization, industry aggregation and Stata/CSV export.</li>
+        </ul>
+        <p>The frontend is an inspection surface for these data. The underlying objective is that the same input can rebuild the same tables, without researchers rewriting the cleaning process for each project.</p>
+        <figure class="article-figure"><img src="../assets/efdw-overview.png" alt="EFDW sample overview and descriptive statistics" width="1280" height="720" loading="lazy"><figcaption>The overview places company count, research window, observation count and descriptive statistics together so that the current sample can be checked before analysis.</figcaption></figure>
+
+        <h2 id="ingestion">02. Public-data ingestion assembles one input from several sources</h2>
+        <p>The project does not require CSMAR or Wind accounts. It uses akshare to collect public data from exchanges, Eastmoney and Sina Finance. Each source covers specific fields instead of forcing one API to supply everything.</p>
+        <div class="table-wrap"><table><thead><tr><th>Data</th><th>Source and method</th><th>Notes</th></tr></thead><tbody>
+          <tr><td>Company list and listing dates</td><td>Public lists from Shanghai, Shenzhen and Beijing exchanges</td><td>Six-digit string codes and NFKC-normalized names</td></tr>
+          <tr><td>Financial statements</td><td>Eastmoney reporting-period bulk APIs</td><td>Yearly cache and exponential-backoff retries</td></tr>
+          <tr><td>Year-end market capitalization</td><td>Eastmoney valuation API</td><td>Bulk collection by trading day</td></tr>
+          <tr><td>Industry codes</td><td>Official fields from Shenzhen and Beijing, plus Eastmoney industry names</td><td>Some Shanghai assignments are approximations and are labeled accordingly</td></tr>
+          <tr><td>Current items, retained earnings and interest expense</td><td>Per-company Sina Finance enrichment</td><td>Long-running, resumable and optional</td></tr>
+        </tbody></table></div>
+        <p>The ingestion layer produces three CSMAR-style CSV files with the same schema as the mock input. Import, DWD cleaning and DWS metric calculation do not need to know which website supplied a field.</p>
+        <h3>Cache and enrichment</h3>
+        <p>Bulk collection takes about 10 minutes. Per-company enrichment for current assets, current liabilities, retained earnings and interest expense takes about an hour with four threads. Intermediate results are cached under <code>data/raw/akshare_cache/</code> so interrupted runs can resume.</p>
+        <p><code>--skip-enrich</code> runs only the bulk path and leaves related metrics NULL rather than estimated. Eastmoney's bulk statements do not cover Beijing Stock Exchange financials, so those companies remain only in the company dimension at present.</p>
+        <h3>Why CSMAR-style fields work as an intermediate protocol</h3>
+        <p>Public API column names vary by version. The collector first accepts candidate names, then emits a fixed schema:</p>
+        <pre><code>Stkcd, Accper
+F010101A  -- total assets
+F010201A  -- total liabilities
+F010301A  -- equity
+F020101A  -- total revenue
+F030101A  -- net income
+F100101C  -- market value of equity</code></pre>
+        <p>These codes are less readable than English names, but they give import and SQL a stable contract. Changing a source should require changes only in the ingestion mapping, not simultaneous edits to DWD, DWS and export.</p>
+        <p>Preflight also checks required fields and database state so that an empty or incomplete API response is not misread as a table of zeros.</p>
+
+        <h2 id="layers">03. Four warehouse layers, each with a distinct transformation</h2>
+        <p>EFDW separates the path from source fields to research data into four layers:</p>
+        <div class="table-wrap"><table><thead><tr><th>Layer</th><th>Main outputs</th><th>Responsibility</th></tr></thead><tbody>
+          <tr><td>ODS</td><td>Raw company, financial and historical-name records</td><td>Preserve input structure without research metrics</td></tr>
+          <tr><td>DWD</td><td><code>dim_company</code>, <code>fact_financial</code>, <code>dim_company_names</code></td><td>Field translation, date and numeric cleaning, company and historical-name dimensions</td></tr>
+          <tr><td>DWS</td><td><code>firm_year_panel</code></td><td>Firm-year wide panel, ratios, risk models and window variables</td></tr>
+          <tr><td>ADS</td><td>Industry-year marts and <code>data_quality_report</code></td><td>Industry aggregation, accounting checks and application-level validation</td></tr>
+        </tbody></table></div>
+        <h3>Backup and transaction during a full rebuild</h3>
+        <p>The database is backed up before rebuilding, with the five most recent copies retained. DWD, DWS and ADS SQL runs in one transaction:</p>
+        <pre><code>BEGIN TRANSACTION
+→ Add missing columns to historical ODS
+→ Run DWD cleaning
+→ Build the DWS panel
+→ Build ADS marts and quality reports
+→ COMMIT</code></pre>
+        <p>Any failure rolls back the transaction, avoiding a state where old tables have been dropped but their replacements are incomplete. Connections close in <code>finally</code> to reduce lock risk after exceptions.</p>
+        <p>Backup and transaction address different risks. The transaction prevents a half-built database from being committed, while the backup makes it possible to return to an older version after a faulty rebuild is committed. Rollback alone cannot recover a committed mistake, and backup alone can still expose an incomplete state before recovery.</p>
+        <p>Missing columns in historical ODS tables are first added as NULL so that old inputs can run current SQL. A later real-data refresh fills those columns with actual values.</p>
+        <p>This migration preserves structural compatibility without guessing what an old field meant. NULL becomes data only when a real source supplies it.</p>
+
+        <h2 id="schema">04. Schema and panel: unify units, dates and missing-value semantics</h2>
+        <p>DWD translates CSMAR-style codes into readable fields, such as <code>F010101A → assets</code>, <code>F010201A → debt</code> and <code>F010301A → equity</code>. Numeric fields use <code>TRY_CAST</code>, leaving NULL for empty columns, dashes or text that cannot be converted.</p>
+        <p>Only reporting periods ending in December are retained. <code>Accper</code> becomes a date and then a fiscal year, keeping quarterly and interim reports out of the annual panel.</p>
+        <p>DWS joins financial facts to company dimensions by stock code and creates <code>firm_year_panel</code>. Listing date, listing year and industry code remain in the panel so that “exclude newly listed companies” and “exclude financials” can be pushed into SQL.</p>
+        <h3>Missing is not zero</h3>
+        <p>Ratio calculations consistently use <code>NULLIF(denominator, 0)</code>. Size is NULL when assets are non-positive, the cash conversion cycle is not calculated for financial companies without the required inventory basis, and risk metrics remain missing when interest expense or retained earnings is unavailable.</p>
+        <p>For example, CATL's 2018 revenue growth and asset growth are NULL in the platform and are not replaced with zero. Missingness is a data state, not a number to be silently rewritten.</p>
+
+        <h2 id="entities">05. Company resolution: current names, historical names and fuzzy candidates</h2>
+        <p>Company names vary across financial data, industry metadata and external documents. Renamed companies, historical names and text formatting all affect joins.</p>
+        <p>EFDW creates <code>dim_company_names</code> with historical names and effective dates, then resolves names in four stages:</p>
+        <div class="table-wrap"><table><thead><tr><th>Stage</th><th>Method</th><th>Result</th></tr></thead><tbody>
+          <tr><td>1</td><td>Exact current-name match</td><td>Direct stock-code result with exact match type</td></tr>
+          <tr><td>2</td><td>Exact historical-name match</td><td>Current company plus historical-name provenance</td></tr>
+          <tr><td>3</td><td>Substring match</td><td>Candidate for confirmation, marked at 0.85 confidence</td></tr>
+          <tr><td>4</td><td>DuckDB Jaro-Winkler similarity</td><td>Highest-scoring candidate with similarity of at least 0.6</td></tr>
+        </tbody></table></div>
+        <p>The fuzzy path checks both current and historical names and returns only the highest-scoring candidate. The response includes <code>match_type</code> and similarity so callers can distinguish exact resolution from a candidate requiring review.</p>
+        <p>Fuzzy matching comes last. Starting with similarity would make it too easy to merge different companies with similar names.</p>
+        <p>An anonymized fuzzy response looks like this:</p>
+        <pre><code>{
+  "stkcd": "600000",
+  "company_name": "Example Corp",
+  "match_type": "Fuzzy Match",
+  "similarity": 0.83,
+  "requires_review": true
+}</code></pre>
+        <p>A similarity of 0.83 measures string closeness; it is not an 83% probability that the companies are identical. Callers still need to check code, date and provenance, especially when a historical name resembles another company's current name.</p>
+        <p>Some Shanghai industry assignments also use approximate Eastmoney-name mappings. Entity resolution answers which company this is; industry approximation answers which broad category it belongs to. The two are not interchangeable.</p>
+
+        <h2 id="metrics">06. Metrics and window functions encode research definitions in SQL</h2>
+        <p>DWS centralizes common financial metrics in <code>dws_panel.sql</code>, avoiding separate formulas in the API, export code and frontend.</p>
+        <h3>Ratios and growth</h3>
+        <div class="formula"><code>ROA = net income / assets<br>ROE = net income / equity<br>Lev = debt / assets</code></div>
+        <p>Growth metrics partition by company and order by year:</p>
+        <pre><code>(revenue - LAG(revenue, 1) OVER w)
+  / NULLIF(LAG(revenue, 1) OVER w, 0)
+
+WINDOW w AS (PARTITION BY stkcd ORDER BY year)</code></pre>
+        <p>The same window generates L.ROA, L2.ROA, L.ROE, L.Lev and F.ROA, matching familiar Stata notation. If a company has a gap in its reporting years, LAG uses the previous available record rather than inventing a missing year, which matters for interpretation.</p>
+        <h3>From accounting line items to research variables</h3>
+        <p>The panel covers several research questions rather than only ROA and ROE:</p>
+        <div class="table-wrap"><table><thead><tr><th>Group</th><th>Examples</th><th>Boundaries retained during calculation</th></tr></thead><tbody>
+          <tr><td>Scale and market</td><td>Size, Lev, Tobin Q</td><td>Size requires positive assets; Tobin Q also needs year-end market value</td></tr>
+          <tr><td>Profitability and growth</td><td>ROA, ROE, gross margin, revenue growth</td><td>Zero denominators return NULL; growth depends on adjacent records</td></tr>
+          <tr><td>Solvency and operations</td><td>Current ratio, interest coverage, turnover, CCC</td><td>No forced calculation for financial companies or missing line items</td></tr>
+          <tr><td>Cash flow and accruals</td><td>OCF/Assets, FCF/Assets, total accruals</td><td>Net income minus operating cash flow is not the whole of earnings management</td></tr>
+          <tr><td>Financing constraints</td><td>Age, SA index</td><td>Age is year minus listing year; SA combines Size and Age</td></tr>
+          <tr><td>Lags and leads</td><td>L.ROA, L2.ROA, F.ROA</td><td>Built from actual records per company without inventing missing years</td></tr>
+        </tbody></table></div>
+        <p>All of these metrics share the same cleaned line items. One module should not use operating profit while another uses net income and both call it operating income. Changes belong in SQL and metadata first, followed by export checks.</p>
+        <h3>One metadata source for variables</h3>
+        <p><code>VARIABLE_META</code> stores each variable's name, Chinese label, capability category and formula. Descriptive statistics, distributions, export validation and the variable dictionary all derive from this metadata, so displayed labels and exported definitions stay consistent.</p>
+
+        <h2 id="models">07. Risk models and DuPont analysis need applicability notes</h2>
+        <h3>Altman Z and the emerging-market variant</h3>
+        <p>The standard Altman Z score is calculated only for non-financial companies:</p>
+        <div class="formula"><code>Z = 1.2X₁ + 1.4X₂ + 3.3X₃ + 0.6X₄ + 1.0X₅</code></div>
+        <p>Risk bands use thresholds of 1.81 and 2.99. The emerging-market Z'' variant uses book equity instead of market equity, with thresholds of 1.1 and 2.6. Financial companies receive NULL rather than an inapplicable score.</p>
+        <h3>Ohlson O-score</h3>
+        <p>The project calculates Ohlson O-score and <code>P = 1 / (1 + e^(−O))</code>. Its SQL explicitly documents the common simplification of using <code>ln(assets)</code> in place of <code>ln(TA/GNP)</code>. Results should therefore be read as this implementation's definition rather than an unqualified reproduction of every original setting.</p>
+        <h3>Three- and five-factor DuPont</h3>
+        <p>The three-factor version uses net margin, asset turnover and the equity multiplier. The five-factor version adds tax burden, interest burden and EBIT margin. SQL computes both <code>dupont_roe</code> and <code>dupont_roe5</code> for comparison with ROE.</p>
+        <figure class="article-figure"><img src="../assets/efdw-dupont.png" alt="EFDW company DuPont decomposition and risk indicators" width="1280" height="720" loading="lazy"><figcaption>The company page presents ROE factors alongside risk bands so that users can move from a metric back to its formula.</figcaption></figure>
+
+        <h2 id="quality">08. Quality gates turn anomalies into inspectable records</h2>
+        <p>ADS generates not only industry aggregates but also <code>data_quality_report</code>. Each record identifies the company, year, check, severity and detailed anomaly.</p>
+        <div class="table-wrap"><table><thead><tr><th>Check</th><th>Severity</th><th>Purpose</th></tr></thead><tbody>
+          <tr><td>Assets = liabilities + equity</td><td>FAIL</td><td>Detect accounting-identity or mapping errors</td></tr>
+          <tr><td>Current assets ≤ assets and current liabilities ≤ debt</td><td>FAIL</td><td>Detect scope or numeric-type problems</td></tr>
+          <tr><td>Non-negative inventory and cash</td><td>FAIL</td><td>Flag negative values for source inspection</td></tr>
+          <tr><td>Positive equity</td><td>WARN</td><td>May indicate insolvency or sign errors</td></tr>
+          <tr><td>Cash + inventory + receivables ≤ current assets</td><td>WARN</td><td>Prompt inspection of other current-asset categories</td></tr>
+          <tr><td>Positive revenue</td><td>WARN</td><td>May indicate delisting risk or missing data</td></tr>
+        </tbody></table></div>
+        <p>FAIL and WARN serve different purposes. Identity and structural errors take priority, while negative equity or receivables requires business interpretation rather than automatic rejection as a collection error.</p>
+        <h3>No anomaly record does not prove correctness</h3>
+        <p>Consistency checks find only problems covered by their rules. Incorrect industry mappings, company mismatches, mixed units or wrong source values may leave the accounting identity untouched.</p>
+        <p>NULL also matters. <code>ABS(assets - debt - equity) &gt; 0.01</code> is not true when any operand is NULL, so an incomplete record does not automatically produce a FAIL. The quality page needs to be read together with missing-value statistics, not only the number of red alerts.</p>
+        <p>The quality report provides an inspection path; it does not certify the whole dataset.</p>
+        <figure class="article-figure"><img src="../assets/efdw-quality.png" alt="EFDW data-quality console" width="1280" height="720" loading="lazy"><figcaption>The quality console lists anomalies by company, year, check and severity instead of returning a generic “data cleaned” status.</figcaption></figure>
+
+        <h2 id="research">09. Research samples push filters into SQL and make winsorization explicit</h2>
+        <p>Research endpoints apply the year window, financial-sector exclusion and optional first-year listing exclusion in the SQL WHERE clause, avoiding a full-table read followed by pandas filtering.</p>
+        <pre><code>year BETWEEN ? AND ?
+AND industry_category != '金融业'
+AND year > list_year  -- optional: exclude the first listing year</code></pre>
+        <p>Default year bounds are read from the actual panel minimum and maximum rather than hard-coded to 2018 and 2025.</p>
+        <h3>Winsorization</h3>
+        <p>Two-sided winsorization uses 1% tails by default:</p>
+        <div class="formula"><code>lo = Q(p), hi = Q(1 − p)<br>x<sub>winsorized</sub> = clip(x, lo, hi)</code></pre>
+        <p>It applies only to declared numeric variables, never to company codes, industries or dates. Missing or unselected variables are not silently replaced with another column.</p>
+        <p>A sample configuration can be written as:</p>
+        <pre><code>year_min: 2020
+year_max: 2024
+exclude_financial: true
+exclude_newly_listed: true
+winsorize_pct: 0.01
+variables: roa,roe,leverage,firm_size,lag_roa</code></pre>
+        <p>This describes only how a sample is generated, not a fixed research conclusion. Changing the window or first-year exclusion should change observation counts, descriptive statistics and exports together, which is also part of interface verification.</p>
+        <p>Industry benchmarks also declare direction: ROA and ROE rank higher-is-better, while leverage ranks lower-is-better. This prevents the interface from treating leverage as if a higher value were always preferable.</p>
+
+        <h2 id="export">10. Export and the variable dictionary fit the research workflow</h2>
+        <p>CSV, Stata and recipe files share one dataset builder, so filtering, variables and winsorization remain identical across formats. The default export includes Size, Lev, ROA, ROE, revenue growth, current ratio, asset turnover, Tobin Q and L.ROA, and can be adjusted in the interface.</p>
+        <p>Stata output retains variable labels and Chinese metadata; CSV uses <code>utf-8-sig</code> so that Chinese Excel users can open it correctly. The dictionary includes variable names, meanings and formulas so recipients do not have to infer fields from source code.</p>
+        <p>Variable selection, sample filtering and file generation share one path. The export is therefore a recomputed structured dataset, not a screenshot of the current page.</p>
+        <p>There are currently 18 core API endpoints covering descriptive statistics, correlation matrices, industry aggregation, company search, ingestion and entity resolution. Frontend views and exports share these queries, avoiding one result on the page and a different result in the downloaded file.</p>
+        <p>Lagged variables are generated per company for regression workflows. Researchers still need to handle year gaps and missing values according to their own design.</p>
+
+        <h3>A complete research-data check</h3>
+        <p>The path from raw panel to regression input can be reviewed in order:</p>
+        <ol>
+          <li>Confirm company count, year range and observation count to understand coverage.</li>
+          <li>Apply the intended year and listing exclusions and inspect the resulting sample size.</li>
+          <li>Review missingness and distributions for core variables before deciding on winsorization.</li>
+          <li>Use the variable dictionary to confirm formulas, lag definitions and model applicability.</li>
+          <li>Export Stata or CSV and read it back in the research environment to check rows, variables and labels.</li>
+        </ol>
+        <p>This connects page-level statistics with the file ultimately used for regression. Model and sample choices remain the researcher's responsibility, but the warehouse does not hide its intermediate transformations.</p>
+
+        <h2 id="runtime">11. Runtime and verification use read-only queries and real errors</h2>
+        <p>Query endpoints open DuckDB in read-only mode. FastAPI serves the frontend from the same origin, with CORS restricted to loopback addresses. Updates and full rebuilds are separate from queries; lock conflicts return HTTP 409 with a readable message instead of indefinite waiting.</p>
+        <p>The project includes <code>test_metrics.py</code>, <code>test_preflight.py</code> and <code>test_api.py</code> for metric calculations, startup checks and API behavior. Database backups retain only the five latest copies to prevent unbounded disk growth.</p>
+        <p>Backups make it possible to recover an older file after a failed rebuild; they do not constitute production disaster recovery. Restored tables, record counts and key metrics still need separate verification. Offsite backups, multi-instance writes and online recovery are outside the current scope.</p>
+        <p>Frontend checks exercise actual API results for sample filtering, company search, DuPont analysis, export and quality validation. Missing databases, missing fields and update conflicts remain visible instead of being filled with mock data.</p>
+        <p>Startup preflight covers another class of failures: an uninitialized database, missing source columns, absent SQL files or missing frontend resources should produce a locatable error before users start querying.</p>
+        <p>Metric tests check formulas and window boundaries, while API tests check parameters, read-only behavior and error mapping. They do not replace real-source verification, but they prevent quiet changes to established definitions during later edits.</p>
+        <p>The development and regression entry point is intentionally small:</p>
+        <pre><code>python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -q</code></pre>
+        <p>Full data acceptance still requires separate collection, rebuild and export runs. Unit tests that never touch the public APIs do not prove that the full-market dataset has been refreshed.</p>
+        <h3>Why DuckDB instead of a database service</h3>
+        <p>The workload centers on local bulk rebuilds, window functions, aggregation and pandas export. DuckDB stores the database in one file, making backup a file copy and read-only querying straightforward.</p>
+        <p>SQL handles cleaning and metric calculation; pandas handles winsorization, formatting and Stata output. Filters are pushed into SQL where possible to avoid moving the whole panel into memory.</p>
+        <p>This choice has limits: single-file backup is not high availability, local lock handling is not multi-instance concurrency, and transaction settings need to be understood in relation to interruption risk. A database service would add operational work without improving this workflow.</p>
+        <p>EFDW is currently a local research tool, without public authentication, tenant isolation or distributed writes.</p>
+
+        <h2 id="limits">12. Data limitations and next work</h2>
+        <ul>
+          <li>Eastmoney bulk statements exclude Beijing Stock Exchange financials, which remain company-dimension records only.</li>
+          <li>Some Shanghai industry assignments are approximate name mappings, not official exchange classifications.</li>
+          <li>Per-company enrichment is slow, and skipping it leaves related metrics NULL.</li>
+          <li>Delisted companies may be absent from current exchange lists, although historical statements are retained when available.</li>
+          <li>Public API fields and access policies can change, requiring continued candidate-column and cache maintenance.</li>
+          <li>This is an annual financial panel, not a real-time market database or investment-advice service.</li>
+          <li>Some risk models use simplified definitions whose applicability and variables need review before use.</li>
+        </ul>
+        <p>The most useful next steps are broader Beijing-exchange coverage, more verifiable industry mappings and richer source-version records. Exposing those limitations to researchers remains more valuable than presenting an apparently complete number.</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">More field notes ↑</a></div></footer>
+</body>
+</html>

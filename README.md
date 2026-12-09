@@ -44,6 +44,9 @@ python -m http.server 4173
 - `blog/index.html`：技术博客首页
 - `blog/fincuge-tiny-4gb/`：FinCUGE-Tiny 中英文技术报告
 - `blog/public-document-pipeline/`：公开信息处理流水线中英文工程复盘
+- `blog/china-chain-atlas/`：ChainAtlas 产业链图谱中英文技术复盘
+- `blog/finsight-evidence/`：FinSight 检索、事件与人工评估中英文技术复盘
+- `blog/financial-data-warehouse/`：EFDW 四层财务数仓中英文技术复盘
 - `blog/blog.css`：博客列表、文章排版、目录、代码与打印样式
 - `blog/blog.js`：移动导航、阅读进度、代码复制与入场交互
 - `blog/assets/`：来自真实项目的结果图、架构图与推理截图

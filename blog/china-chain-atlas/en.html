@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Building ChainAtlas: disclosure cleaning, forward and reverse relationship indexes, equal-weight trends, concept purity, static delivery and 386 browser assertions for an A-share industry atlas.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="From Customer–Supplier Disclosures to an A-share Industry Atlas">
+  <meta property="og:description" content="The data processing, relationship semantics, trend calculations, static architecture and deployment verification behind ChainAtlas.">
+  <meta property="og:url" content="https://zhangyh066.github.io/blog/china-chain-atlas/en.html">
+  <meta property="og:image" content="https://zhangyh066.github.io/blog/assets/china-chain-og.png">
+  <title>From Customer–Supplier Disclosures to an A-share Industry Atlas · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/china-chain-atlas/en.html">
+  <link rel="alternate" hreflang="zh-CN" href="./">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css?v=journal-6">
+  <link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+      <a href="../../index.html">Home</a><a href="../../index.html#about">About</a><a href="../../index.html#experience">Experience</a><a href="../../index.html#projects">Projects</a><a class="is-current" href="../" aria-current="page">Blog</a><a href="../fiction/">Fiction</a><a href="../../index.html#reading">Reading</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+
+  <main class="article-main" id="main">
+    <header class="article-hero">
+      <div class="article-kicker">FIELD NOTE 003 · FINANCIAL DATA · VISUALIZATION</div>
+      <h1>From Customer–Supplier Disclosures to an A-share Industry Atlas:<br>Building ChainAtlas</h1>
+      <p class="article-subtitle">ChainAtlas places companies, industries, value-chain segments and customer–supplier disclosures in one static data product. This report covers the data cleaning, relationship indexes, trend and purity calculations, frontend delivery and deployment verification.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>28 MIN READ</span></div>
+      <div class="article-links">
+        <a class="underlined-link" href="https://zhangyh066.github.io/china-chain/" target="_blank" rel="noopener noreferrer">Open ChainAtlas ↗</a>
+        <a class="underlined-link" href="https://github.com/zhangyh066/china-chain" target="_blank" rel="noopener noreferrer">Source code ↗</a>
+        <a class="underlined-link" href="./">阅读中文版本 ↗</a>
+      </div>
+    </header>
+
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents"><span>IN THIS NOTE</span>
+        <ol>
+          <li><a href="#scope">Product scope</a></li><li><a href="#sources">Data and boundaries</a></li><li><a href="#disclosure">Disclosure cleaning</a></li><li><a href="#relations">Relationship indexes</a></li><li><a href="#semantics">Three kinds of evidence</a></li><li><a href="#trends">Equal-weight trends</a></li><li><a href="#purity">Concept purity</a></li><li><a href="#frontend">Static delivery</a></li><li><a href="#experiment">Prediction test</a></li><li><a href="#verification">Verification</a></li><li><a href="#limits">Limitations</a></li><li><a href="#review">Review</a></li>
+        </ol>
+      </aside>
+
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>Table of contents</summary><ol><li><a href="#scope">Product scope</a></li><li><a href="#sources">Data and boundaries</a></li><li><a href="#disclosure">Disclosure cleaning</a></li><li><a href="#relations">Relationship indexes</a></li><li><a href="#semantics">Three kinds of evidence</a></li><li><a href="#trends">Equal-weight trends</a></li><li><a href="#purity">Concept purity</a></li><li><a href="#frontend">Static delivery</a></li><li><a href="#experiment">Prediction test</a></li><li><a href="#verification">Verification</a></li><li><a href="#limits">Limitations</a></li><li><a href="#review">Review</a></li></ol></details>
+
+        <h2 id="scope">01. Product scope: put companies back into their value chains</h2>
+        <p>Company databases and financial terminals usually organize information by ticker, metric and price change. ChainAtlas adds a different reading path: where a company sits in an industry, how it compares with peers in the same segment, and which upstream or downstream relationships have public disclosure behind them.</p>
+        <p>The product combines three views:</p>
+        <ul>
+          <li><strong>Industry structure</strong> covering sectors, segments and chain members;</li>
+          <li><strong>Disclosed relationships</strong> found in annual reports;</li>
+          <li><strong>Trend comparisons</strong> among a company, its industry and its segment.</li>
+        </ul>
+        <p>All three views share company codes and segment assignments. A reader can move from an industry to a segment, then to a company and its disclosed relationships, or take the reverse path from a company back to the chain.</p>
+        <figure class="article-figure">
+          <img src="../assets/china-chain-og.png" alt="ChainAtlas preview showing 4,071 companies, 24 industries and 199 segments" width="1200" height="630" loading="lazy">
+          <figcaption>ChainAtlas currently covers 4,071 listed companies, 24 Shenwan level-one industries and 199 segments. This preview is generated by the project.</figcaption>
+        </figure>
+        <p>The goal was not to reproduce the field count of Wind or Qichacha. Development time went into two questions: whether relationship data can be inspected, and whether a static site can support the complete research workflow.</p>
+
+        <h2 id="sources">02. Data sources and boundaries</h2>
+        <p>Market and financial data, industry assignments, customer–supplier disclosures and manual research have different update cycles and levels of confidence. They are not presented as one real-time database.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Layer</th><th>Current coverage</th><th>Status and processing</th></tr></thead>
+          <tbody>
+            <tr><td>Market and financials</td><td>Quotes, financial statements and business segments</td><td>Public APIs with snapshot dates</td></tr>
+            <tr><td>Industries and segments</td><td>24 industries and 199 segments</td><td>Public classifications with manual curation</td></tr>
+            <tr><td>Customers and suppliers</td><td>About 340,000 disclosure rows, 2003–2025</td><td>Consolidated statements, named details and concentration handled separately</td></tr>
+            <tr><td>Manual value maps</td><td>151 companies with five-column maps</td><td>Manual research displayed separately from disclosures</td></tr>
+            <tr><td>Chain dashboards</td><td>27 chains and 576 unique members</td><td>22 directed chains and 5 category-based chains</td></tr>
+          </tbody>
+        </table></div>
+        <p>The company pool contains 4,071 companies with clear segment assignments from 5,918 candidates; it is not the complete A-share universe. CNRDS source tables are processed locally and never committed to Git. The repository contains derived aggregates and matches, with separate licensing notes.</p>
+        <p>Market snapshots are dated September 22, 2026, and daily histories and trends October 12, 2026. Daily automated collection paused on October 15. These dates are visible in the product instead of being hidden behind a generic “updating” label.</p>
+
+        <h2 id="disclosure">03. Disclosure cleaning starts with accounting scope</h2>
+        <p>The source tables mix reporting scopes, anonymous placeholders, totals, related parties and units. Connecting these rows directly would create supply relationships that do not exist.</p>
+        <h3>Broken XLSX metadata</h3>
+        <p>The workbook's dimension metadata incorrectly declares a single column, causing openpyxl to drop columns during a normal read. The pipeline opens the workbook as a ZIP archive and parses worksheet XML with <code>iterparse</code>, using each cell's coordinate. Amounts are converted from yuan to ten thousand yuan, and percentages to the 0–1 range.</p>
+        <h3>Consolidated statements and internal relationships</h3>
+        <p>Only consolidated statements with <code>StateTypeCode = 1</code> are retained. Parent-company statements frequently name subsidiaries as customers or suppliers, which would turn internal transactions into relationships between apparently independent companies.</p>
+        <p>Three filters follow:</p>
+        <ul>
+          <li>remove self-links where the counterparty's listed or related code equals the issuer's;</li>
+          <li>remove likely subsidiaries when the counterparty name contains the issuer's short name;</li>
+          <li>exclude placeholders such as “Customer One,” “Supplier A,” “total” and “other” from named details.</li>
+        </ul>
+        <p>Anonymous rows still count toward top-five concentration. A total can remain useful even when the counterparty names are withheld: no named company does not imply no concentration disclosure.</p>
+        <h3>Concentration and reporting years</h3>
+        <p>Concentration uses the reported total when available. Otherwise, the pipeline sums the proportions for that year and caps the result at 1.0. Named details come from the latest year containing them and are limited to five entries by proportion. Concentration history and current named relationships therefore remain separate.</p>
+        <h3>An anonymized cleaning comparison</h3>
+        <p>These four cases show why a successful file read does not make a row suitable for the graph:</p>
+        <div class="table-wrap"><table><thead><tr><th>Input</th><th>Pipeline behavior</th><th>Graph result</th></tr></thead><tbody>
+          <tr><td>Named customer in consolidated statements, with amount and proportion</td><td>Normalize units and resolve the company code</td><td>Included as a disclosed detail</td></tr>
+          <tr><td>Customer in parent-company statements</td><td>Rejected by reporting scope</td><td>Excluded to avoid internal relationships</td></tr>
+          <tr><td>“Customer One” plus an aggregate top-five proportion</td><td>Anonymous name, useful concentration total</td><td>Concentration only; no named edge</td></tr>
+          <tr><td>Counterparty shares the issuer's listing code</td><td>Removed as a self-link</td><td>Excluded</td></tr>
+        </tbody></table></div>
+        <p>Filtering only for non-empty names would misclassify the third case as a real company, while the second would introduce intra-group relationships. These rules have to exist before visualization.</p>
+
+        <h2 id="relations">04. Forward and reverse indexes recover evidence from the other annual report</h2>
+        <p>Counterparty codes are resolved in this order:</p>
+        <pre><code>BusinessSymbol
+→ RelatedSymbol
+→ normalized company name within the company pool</code></pre>
+        <p>For multiple listings separated by semicolons, only the six-digit A-share code in the pool is accepted. Relationship edges are retained only when both companies can be identified in the pool.</p>
+        <h3>What reverse disclosure means</h3>
+        <p>Suppose company A names company B as a customer. From B's perspective, A is a supplier. B may never disclose this relationship itself, but A's annual report provides the evidence.</p>
+        <div class="formula"><code>A discloses “B is a customer” → B receives a reverse index entry “A is a supplier”</code></div>
+        <p>These entries are stored separately under <code>rev</code>, not presented as B's own disclosure. Each record includes the reporting company, proportion, amount and reporting year. Proportions remain relative to the reporting company's revenue or procurement.</p>
+        <p>An anonymized record looks like this:</p>
+        <pre><code>"rev": {
+  "asSupplierOf": [{
+    "from": "600000",
+    "name": "Reporting company A",
+    "ratio": 0.083,
+    "amount": 12500.0,
+    "year": 2024
+  }]
+}</code></pre>
+        <p>Here, <code>ratio</code> belongs to the reporting company's accounting basis and must not be reinterpreted as a share of the current company's revenue. The <code>from</code> field lets the interface show who supplied the evidence without guessing.</p>
+        <p>The resulting data contains 1,917 forward disclosure edges and 1,857 reverse index entries. Company pages distinguish “reported by this company” from “reported by the counterparty.” Companies with no named self-disclosure can still have relationship evidence through another annual report.</p>
+        <p>Reverse entries are limited to 15 by proportion, with tighter limits if the payload grows unusually large. Truncation is recorded and affects only frontend size, not the meaning of the original disclosure.</p>
+
+        <h2 id="semantics">05. Disclosure, inference and manual research stay separate</h2>
+        <p>Membership in the same segment does not prove a supplier relationship. ChainAtlas maintains three kinds of information in both data and presentation:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Type</th><th>Evidence</th><th>Presentation</th></tr></thead>
+          <tbody>
+            <tr><td>Disclosed relationship</td><td>Named customer or supplier in an annual report</td><td>Solid line with year and source</td></tr>
+            <tr><td>Structural inference</td><td>Industry step tables and segment assignments</td><td>Dashed line for structural illustration only</td></tr>
+            <tr><td>Manual value map</td><td>Manual research for 151 companies</td><td>Separate records that can be overlaid with disclosures</td></tr>
+          </tbody>
+        </table></div>
+        <p>The interface therefore says “disclosed relationship” rather than calling every line a real supply relationship. Missing disclosure does not prove absence: anonymity and the top-five cutoff both create gaps.</p>
+        <p>The 27 dashboards are also split into 22 directed chains and 5 category chains. Lithium batteries and photovoltaics have clear upstream and downstream stages. Food, appliances and metals contain parallel categories and do not need artificial arrows.</p>
+
+        <h2 id="trends">06. Equal-weight trends for companies, industries and segments</h2>
+        <p>The trend view asks how a typical company in a segment moves, rather than reproducing a market-cap-weighted index. It therefore compounds equally weighted daily returns.</p>
+        <h3>Aligning different trading calendars</h3>
+        <p>The pipeline takes the union of all trading dates. Missing dates are forward-filled and assigned zero return. On the first day after a suspension, return is measured against the last actual close before the suspension, preserving the price gap.</p>
+        <p>Recent listings enter the average only after their first trading day; earlier dates are not filled with zero. Daily moves above 30% in absolute value are treated as data errors and excluded rather than recorded as zero or allowed to distort the average.</p>
+        <div class="formula"><code>r<sub>i,t</sub> = close<sub>i,t</sub> / close<sub>i,t−1</sub> − 1<br>index<sub>t</sub> = index<sub>t−1</sub> × (1 + mean<sub>i∈N<sub>t</sub></sub>(r<sub>i,t</sub>)), index<sub>0</sub> = 100</code></div>
+        <p>Returns are compounded at full precision and rounded only for output. A segment index requires at least three companies with price history so that one or two stocks do not stand in for the whole segment.</p>
+        <h3>Three details that change the index's meaning</h3>
+        <ul>
+          <li><strong>Suspensions:</strong> a zero return on a filled date means no new quote, not proof that the company was economically unchanged;</li>
+          <li><strong>New listings:</strong> companies do not enter before listing, so “not yet listed” cannot become “zero return”;</li>
+          <li><strong>Membership changes:</strong> revised segment assignments change the constituents, making these trends unsuitable for strict historical backtests.</li>
+        </ul>
+        <p>Other members still contribute after an outlier is removed. If no valid member remains on a day, the index carries its previous value. Missing data is not converted into a market rise or fall.</p>
+        <p>The market, all 24 industries and all 199 segments use the same method. On each company page, stock, industry and segment are normalized to 100, making relative performance directly comparable.</p>
+
+        <h2 id="purity">07. Concept purity separates disclosed revenue from textual mentions</h2>
+        <p>Membership in a concept board says little about how much revenue the related activity generates. ChainAtlas treats purity as a disclosure summary, not an investment score.</p>
+        <h3>When product-segment revenue is available</h3>
+        <div class="formula"><code>purity(i,j) = Σ revenueRatio(item), where item matches the keywords for stage j</code></div>
+        <p>Each chain uses an ordered keyword list, with more specific stages first. If a product could belong to precursor materials and recycling, it is counted only under the earlier stage to avoid double-counting revenue.</p>
+        <p>Keywords are adjusted to actual disclosure wording. “Non-PV film” must not count as photovoltaic film, while “lithium battery materials” may refer to cathodes, anodes or electrolytes depending on the company.</p>
+        <h3>When revenue is not itemized</h3>
+        <p>Business descriptions and product text provide a separate path:</p>
+        <ul>
+          <li>an identified revenue share is labeled “disclosed share”;</li>
+          <li>confirmed involvement without itemized revenue is labeled “involved, not itemized”;</li>
+          <li>insufficient evidence is labeled “no disclosure found,” not “no business.”</li>
+        </ul>
+        <p>Short keywords create substantial noise in free text, so prose matching uses stricter thresholds. Single-character aliases remain limited to structured product-segment fields. Companies with no match are retained in the output rather than hidden from coverage statistics.</p>
+        <h3>Why keywords require investigation</h3>
+        <p>A term's meaning depends on disclosure context. “Precursor materials” at a cathode producer may be consumed internally. Counting them as an independent external business would overstate that segment. The ordered rules assign the more specific precursor stage before the cathode stage.</p>
+        <p>“Semiconductor” can describe equipment, design or materials. A company reporting only at that level cannot be assigned a more precise revenue split based on its stock concept alone. Structured revenue or explicit text is required.</p>
+        <p>Similarly, “non-PV film” contains the phrase “PV film” while explicitly excluding that use and must be rejected. Keyword maintenance is therefore an ongoing response to real mismatches, not a one-time industry dictionary exercise.</p>
+
+        <h2 id="frontend">08. Static delivery moves heavy work into the build</h2>
+        <p>ChainAtlas uses vanilla JavaScript, JSON and GitHub Pages. There is no runtime database; the build produces everything the browser needs.</p>
+        <h3>Splitting the initial payload</h3>
+        <p>An early version downloaded a complete financial dataset on the first page, including fields unused by that view. The current layout separates:</p>
+        <pre><code>data/index.json       Company index and small first-screen fields
+data/graph.json       Industry, segment and company membership
+data/f/{ticker}.json  Full market and financial data for one company
+data/trends/          Company, industry and segment trends
+data/supply.json      Disclosures and reverse index entries</code></pre>
+        <p>The first screen loads only the index and graph. Full company data is fetched when a company page opens; industry and chain data are also read on demand.</p>
+        <h3>Prerendering and sharing</h3>
+        <p>The main application uses hash routes, which are awkward for search crawlers and social previews. The build therefore produces static text pages for 4,071 companies and 24 industries, along with sitemap.xml, robots.txt and Open Graph images.</p>
+        <p>These pages use the same JSON as the interactive application and include canonical URLs, snapshot dates and a link back to the interactive view. They support both search indexing and readers who only need the text.</p>
+        <h3>Data health as a product page</h3>
+        <p>Quotes, histories, profiles, trends, chains, disclosures and purity each record their last date, coverage and update expectation. Stale data is marked as such; one successful collection run is not presented as a permanent update service.</p>
+        <h3>Cache, rebuild and generation dates</h3>
+        <p><code>run_all.py</code> separates tasks by update frequency. Existing market, industry and concept caches are reused unless a refresh is explicitly requested. Derived layers such as trends, purity, transmission and disclosures can be rebuilt independently when their rules change.</p>
+        <p>Derived artifacts are written atomically. Interrupted collection or an empty result does not overwrite an older cache, and consistency checks are required before publication.</p>
+        <p>The page's <code>generatedAt</code> records when an artifact was built, not when its market data was collected. Keeping both dates prevents a fresh build from presenting two-month-old quotes as current.</p>
+
+        <h2 id="experiment">09. A prediction test changes the product direction</h2>
+        <p>The project tested whether the customer-momentum effect described by Cohen and Frazzini (2008) could provide a leading signal in A-shares.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Test</th><th>Sample and result</th></tr></thead>
+          <tbody>
+            <tr><td>Weekly pooled cross-correlation</td><td>About 438,000 edge-week observations; same-week r=0.2691, one-week customer lead r=0.0009</td></tr>
+            <tr><td>Best-lag distribution</td><td>1,842 disclosed relationships; 67.75% performed best in the same week</td></tr>
+            <tr><td>Monthly replication</td><td>403 suppliers, about 25,500 edge-months; one-month lag r=-0.0015, t=-0.24</td></tr>
+            <tr><td>Quintile long–short portfolio</td><td>About -0.19% per month, t=-0.63, no stable return</td></tr>
+          </tbody>
+        </table></div>
+        <p>Same-week correlation demonstrates co-movement, not a customer-to-supplier lead. The project therefore stopped the prediction track and used disclosures for structural validation, relationship attribution and change analysis.</p>
+        <h3>Why several tests are necessary</h3>
+        <p>Same-week correlation alone can mistake broad market movement for supply-chain information. Cross-correlation, optimal-lag distribution, monthly replication and grouped portfolios test correlation structure, time ordering and economic return separately. “Predictive” is not a defensible label when those tests disagree.</p>
+        <p>The disclosed sample is also selective: only top-five, named relationships become edges, and reporting year and business changes affect availability. The negative result therefore applies to this dataset and window, not to every possible use of supply-chain information in A-shares.</p>
+        <p>This does not make supply-chain information useless. It does mean the atlas should not be sold as a forecasting tool.</p>
+
+        <h2 id="verification">10. Verification tests the release artifact, not only source files</h2>
+        <p>Consistency checks cover company counts, valid JSON, absence of simulated quotes, industry counts, static-page counts, sitemap size, and NaN or Infinity literals. Deployment stops when any check fails.</p>
+        <pre><code>Python syntax checks
+→ Data consistency checks
+→ Build dist/
+→ Serve dist/ locally
+→ Chromium end-to-end tests
+→ Deploy to GitHub Pages</code></pre>
+        <p>Browser tests run against the built <code>dist/</code> directory and cover routes, chart pixels, data loading, mobile layout and console errors. The current suite contains <strong>386 assertions</strong>: 33 slim checks, 44 feature checks and 309 data-driven chain checks.</p>
+        <p>These tests led to concrete fixes:</p>
+        <ul>
+          <li>late responses from an old route could overwrite a newer page, so route and parameter checks are now paired;</li>
+          <li>3,749 companies without curated profiles repeatedly returned 404, which is now avoided through a <code>curated</code> marker;</li>
+          <li>heuristic caching could serve stale pages, so development uses <code>no-store</code> and CI verifies the actual build;</li>
+          <li>interrupted collection could leave partial JSON, so output is atomic, empty results do not overwrite cache, and failed runs retain the previous version.</li>
+        </ul>
+        <h3>Static checks and browser checks cover different failures</h3>
+        <p><code>ci_check.py</code> does not launch a browser. It verifies the data contract: at least 4,000 companies, exactly 24 industries, one market file per company, complete profiles, matching company-page counts, and a sitemap containing one homepage, 24 industry pages and every company page.</p>
+        <p>It also parses JSON files for truncation and rejects NaN and Infinity literals. JavaScript's <code>JSON.parse</code> does not accept those Python spellings, so they must be stopped before deployment.</p>
+        <p>Browser assertions cover another layer: search navigation, actual canvas pixels, mobile overflow, filter recovery and console errors. Valid data does not guarantee a working interface, and a working interface does not validate accounting semantics. Both suites are necessary.</p>
+        <h3>Why browser tests inspect pixels and routes, not only text</h3>
+        <p>Important parts of the atlas are rendered on Canvas or SVG. Checking for a company name in HTML cannot establish that a graph was actually drawn. Tests therefore compare nontransparent pixels, hover-state changes and chart state before and after filtering.</p>
+        <p>Route tests cover legacy links, company navigation, filter recovery and scroll restoration. Asynchronous responses also need route and parameter checks so an older request cannot write onto a newer page.</p>
+        <p>Cache tests run both normal and hard refreshes with caching enabled. Disabling cache during development is convenient, but only a cache-enabled run reveals the stale pages real users can encounter.</p>
+        <p>Mobile checks at 390×844 cover horizontal overflow, floating search, graph panning and drawer width. The purpose is practical: a user should be able to complete the same actions on a smaller screen.</p>
+        <h3>Local review and the minimal run path</h3>
+        <p>Viewing the site requires no npm dependencies. The repository includes generated static data, so a local HTTP server is enough:</p>
+        <pre><code>git clone https://github.com/zhangyh066/china-chain.git
+cd china-chain
+python serve.py 8123
+# Open http://127.0.0.1:8123/</code></pre>
+        <p>Opening <code>index.html</code> directly through <code>file://</code> is not a valid test because browser CORS rules block ES modules. Windows users can use the included <code>serve.bat</code> instead.</p>
+        <p>Data consistency checks run independently:</p>
+        <pre><code>python pipeline/ci_check.py</code></pre>
+        <p>akshare and pandas are needed only for collection or rebuilding. If the CNRDS source tables are unavailable, disclosure reconstruction can be skipped while the existing static site continues to work. Viewing the product and rebuilding the full dataset are deliberately separate tasks.</p>
+        <p>The correction link carries the current route, snapshot and interface language. Page context reaches GitHub only when a reader deliberately opens and submits an issue.</p>
+
+        <h2 id="limits">11. Current limitations</h2>
+        <ul>
+          <li>The filtered company pool excludes transportation, retail and some other sectors, leaving certain chains incomplete.</li>
+          <li>Disclosures cover only the top five customers and suppliers; anonymity and the cutoff create missing relationships.</li>
+          <li>Inferred edges illustrate structure and cannot establish who supplies whom.</li>
+          <li>Market and trend data are stale, and a controlled update schedule still needs to be restored.</li>
+          <li>Equal-weight trends respond to listings, delistings and segment changes; they are not investable portfolios.</li>
+          <li>CNRDS source data is not redistributed, and derived output remains subject to the original license.</li>
+          <li>The code currently has no open-source license; reuse requires contacting the author.</li>
+        </ul>
+        <p>The frontend remains a single-file application with limited route-level splitting. End-to-end coverage is strong, but more isolated unit tests are needed for data rules.</p>
+
+        <h2 id="review">12. Review</h2>
+        <p>Most of the work in ChainAtlas concerns data semantics rather than charting: consolidated versus parent-company reports, anonymous versus missing disclosure, forward versus reverse evidence, disclosed versus inferred relationships, and snapshots versus live data.</p>
+        <p>Those constraints shaped the frontend. Static JSON, per-company files, prerendered text pages and a data-health page let readers inspect the same artifact that deployment verifies, without running a backend.</p>
+        <p>The next priorities are stable updates, broader disclosure coverage and more auditable classification evidence—not adding more lines that cannot be explained.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">More field notes ↑</a></div></footer>
+</body>
+</html>
