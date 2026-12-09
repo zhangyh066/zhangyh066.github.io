@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Name governance for engineering entities: canonical entities, name variants, candidate generation, evidence filtering, sub-agent validation, human review and graph-ready structured delivery.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="Name Governance for Engineering Entities: From Candidates to Structured Delivery"><meta property="og:description" content="An entity-mapping workflow that goes beyond string normalization."><meta property="og:url" content="https://zhangyh066.github.io/blog/entity-name-governance/en.html">
+  <title>Name Governance for Engineering Entities · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/entity-name-governance/en.html"><link rel="alternate" hreflang="zh-CN" href="./"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../../index.html#about">About</a><a href="../../index.html#experience">Experience</a><a href="../../index.html#projects">Projects</a><a class="is-current" href="../" aria-current="page">Blog</a><a href="../fiction/">Fiction</a><a href="../../index.html#reading">Reading</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 006 · DATA GOVERNANCE · ENTITY RESOLUTION</div>
+      <h1>Name Governance for Engineering Entities:<br>From Candidates to Structured Delivery</h1>
+      <p class="article-subtitle">One entity may have a formal name, English variants, historical names, departmental shorthand and model variants. This report describes candidate generation, evidence checks, conflict review and structured delivery for graph and retrieval use.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>26 MIN READ</span></div>
+      <div class="article-links"><a class="underlined-link" href="./">阅读中文版本 ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">Scope and privacy</a></li><li><a href="#problem">Beyond formatting</a></li><li><a href="#model">Entity data model</a></li><li><a href="#candidates">Candidate generation</a></li><li><a href="#llm">Role of the LLM</a></li><li><a href="#evidence">Evidence filtering</a></li><li><a href="#validation">Sub-agent validation</a></li><li><a href="#conflicts">Same-name conflicts</a></li><li><a href="#delivery">Structured delivery</a></li><li><a href="#retrieval">Retrieval and ranking</a></li><li><a href="#evaluation">Review and real use</a></li><li><a href="#review">Review</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>Table of contents</summary><ol><li><a href="#scope">Scope and privacy</a></li><li><a href="#problem">Beyond formatting</a></li><li><a href="#model">Entity data model</a></li><li><a href="#candidates">Candidate generation</a></li><li><a href="#llm">Role of the LLM</a></li><li><a href="#evidence">Evidence filtering</a></li><li><a href="#validation">Sub-agent validation</a></li><li><a href="#conflicts">Same-name conflicts</a></li><li><a href="#delivery">Structured delivery</a></li><li><a href="#retrieval">Retrieval and ranking</a></li><li><a href="#evaluation">Review and real use</a></li><li><a href="#review">Review</a></li></ol></details>
+
+        <h2 id="scope">01. Scope and privacy boundaries</h2>
+        <p>The work starts with entity data exported from an internal system. Its goal is not merely to clean names, but to collect the different forms used in practice for each canonical entity and turn them into reusable data for retrieval and graph ingestion.</p>
+        <p>No company, device, industry, internal system or source record is identified. The discussion uses neutral terms—entity, name variant and source. IDs and examples are fictional, and scale is described only as tens of thousands of records.</p>
+        <p>AI assisted with implementation, but the focus is the data model, candidate evidence and review process rather than Vibe coding.</p>
+        <h3>Four questions the data must answer</h3>
+        <ul>
+          <li>Does a name variant actually exist in practice?</li>
+          <li>Which canonical entity should it map to?</li>
+          <li>What evidence supports that mapping?</li>
+          <li>Who decides when the same name maps to multiple entities?</li>
+        </ul>
+        <p>These requirements go beyond a simple raw-name-to-normalized-name table.</p>
+
+        <h2 id="problem">02. Formatting alone cannot reconcile different naming systems</h2>
+        <p>Uppercasing and removing spaces or punctuation solves only a small part of the problem. Formal names differ from industry usage, and regions, languages and departments often name the same entity differently.</p>
+        <p>The variation includes at least:</p>
+        <div class="table-wrap"><table><thead><tr><th>Type</th><th>What needs handling</th><th>Why formatting is insufficient</th></tr></thead><tbody>
+          <tr><td>Short and full names</td><td>Formal names, industry abbreviations and internal shorthand</td><td>Abbreviations require semantic or documentary evidence</td></tr>
+          <tr><td>Chinese, English and transliteration</td><td>English, Chinese, transliterated and translated forms</td><td>There is no reliable one-to-one mechanical translation</td></tr>
+          <tr><td>Models and series</td><td>Model spellings, series names and specific versions</td><td>A series is not automatically a specific model</td></tr>
+          <tr><td>Historical names</td><td>Former names and names in older documents</td><td>Temporal context and source must be retained</td></tr>
+          <tr><td>Departmental usage</td><td>Names preferred by different internal teams</td><td>They may never appear in a public standard</td></tr>
+        </tbody></table></div>
+        <p>The objective is therefore not to make every name look identical. It is to preserve meaningful variation while mapping each form to the right canonical entity.</p>
+
+        <h2 id="model">03. Data model: one entity, many name variants</h2>
+        <p>The delivered Excel uses a database-like panel rather than a table containing only canonical names. Each row represents one entity–variant relationship:</p>
+        <pre><code>entity_id
+canonical_name
+variant
+variant_type
+source</code></pre>
+        <p>The core retained fields are canonical name, variant type and source. With a single owner, there is no need to add reviewer or review-status fields for formality.</p>
+        <p>One entity can therefore occupy three rows without representing three separate devices:</p>
+        <pre><code>entity_024, Example Canonical Name, example_full_name, formal, source_A
+entity_024, Example Canonical Name, example_short_name, abbreviation, source_B
+entity_024, Example Canonical Name, example_legacy_name, historical, source_C</code></pre>
+        <p><code>entity_024</code> establishes identity, <code>variant</code> establishes the possible user input, and <code>source</code> establishes traceability. Duplicate variants can be merged; duplicate entities cannot be merged by name alone.</p>
+        <h3>Why type and source must remain</h3>
+        <p>Collapsing every form into a string array on the entity makes several questions difficult:</p>
+        <ul>
+          <li>Is this an official abbreviation or a historical name?</li>
+          <li>Did it come from a public document or an LLM suggestion?</li>
+          <li>Was it found in a vendor manual, an industry standard, a company page or an internal document?</li>
+          <li>Can the mapping be traced and reviewed?</li>
+        </ul>
+        <p>Keeping type and source lets retrieval prioritize coverage now and evidence-based ranking later without rebuilding the dataset.</p>
+        <h3>Canonical and common names need not match</h3>
+        <p>Formal, industry-common and internally preferred names can differ in global use. The canonical name provides a stable reference; variants preserve actual queries. Users do not need to be forced into one naming convention.</p>
+
+        <h2 id="candidates">04. Candidate generation broadens coverage before evidence is tightened</h2>
+        <p>Candidates come from internal documents, product manuals, industry standards and company pages, supplemented by LLM-generated Chinese, English, abbreviated, transliterated and model variants. Public documents provide traceable usage; the LLM broadens the linguistic and lexical search space.</p>
+        <p>The workflow separates two paths:</p>
+        <pre><code>Internal and public material
+→ Extract names observed in use
+→ Build source-backed candidates
+
+LLM suggestions
+→ Translation, abbreviation, transliteration and model candidates
+→ Agent review and human sampling</code></pre>
+        <p>Documented candidates also need context checks: a word in a manual does not necessarily refer to the current entity. An LLM-produced form without reliable evidence cannot enter the official dataset.</p>
+        <h3>Avoid premature deduplication</h3>
+        <p>Candidate generation should retain reasonable coverage across languages, transliterations and model variants. Removing unusual-looking forms too early eliminates queries that real users may enter. Deduplication belongs after entity mapping and evidence validation.</p>
+
+        <h2 id="llm">05. The LLM proposes candidates; it does not establish facts</h2>
+        <p>LLMs can suggest English names, abbreviations, transliterations and formatting variants. They cannot establish that a form is accepted in practice and may invent names or entity relationships.</p>
+        <p>Outputs therefore enter only a candidate pool and pass through three constraints:</p>
+        <ol>
+          <li>a sub-agent checks format, duplicates, types and obvious semantic errors;</li>
+          <li>an agent searches public evidence for the form and its referent;</li>
+          <li>human sampling decides whether candidates are suitable for the official dataset.</li>
+        </ol>
+        <p>Insufficient evidence leads to rejection, regardless of how confident the model sounds. This rule matters most for generated content.</p>
+        <h3>Prompts constrain the task, not the truth</h3>
+        <p>Asking for typed output is useful; asking the model to “guarantee correctness” is not. A simple structure is enough:</p>
+        <pre><code>entity: entity_024
+candidates:
+  - variant: example_variant_a
+    type: english
+    basis: language_variant
+  - variant: example_variant_b
+    type: abbreviation
+    basis: lexical_shortening</code></pre>
+        <p><code>basis</code> records why a form was proposed, not external evidence. Evidence still comes from later retrieval and human review.</p>
+        <h3>A candidate-generation example</h3>
+        <p>Suppose the canonical name is the fictional <code>Alpha Controller AX-100</code>. Candidate generation might produce:</p>
+        <div class="table-wrap"><table><thead><tr><th>Candidate</th><th>Path</th><th>What must be checked</th></tr></thead><tbody>
+          <tr><td>阿尔法控制器</td><td>Extracted from Chinese material</td><td>Does the Chinese text explicitly refer to AX-100?</td></tr>
+          <tr><td>AX100</td><td>Rule- or LLM-suggested hyphen removal</td><td>Is this form used, and could it be confused with another model?</td></tr>
+          <tr><td>AX Controller</td><td>Common industry shorthand</td><td>Is it shorthand for the series or specifically for AX-100?</td></tr>
+          <tr><td>AX-100 series</td><td>Series wording from product material</td><td>It is not automatically a specific model and needs a separate level</td></tr>
+        </tbody></table></div>
+        <p>None of these steps is simple formatting. Hyphen removal requires evidence of real usage, shorthand requires series-versus-model disambiguation, and translation needs a confirmed referent. More candidates make evidence and conflict checks more important, not less.</p>
+
+        <h2 id="evidence">06. Evidence filtering validates both the name and its referent</h2>
+        <p>Public search prioritizes vendor sites, product manuals, industry standards and company pages. Two questions must be answered:</p>
+        <ul>
+          <li>Does the name variant exist in practice?</li>
+          <li>Does the material clearly refer to the current entity?</li>
+        </ul>
+        <p>Occurrence on several pages does not prove suitability. Product series, cross-vendor generic names and similar models can all create false matches, so vendor, model and category context must also be checked.</p>
+        <h3>Insufficient evidence means rejection</h3>
+        <p>Unsupported candidates do not enter the official dataset. Rejection does not prove that a name is invalid; it records that the mapping cannot currently be justified. Preserving that negative result prevents unverified forms from spreading to other systems.</p>
+        <p>Evidence is attached per variant, not only to the entity. Different variants may come from different languages and documents, so one shared URL is not always adequate.</p>
+        <h3>Different sources prove different things</h3>
+        <div class="table-wrap"><table><thead><tr><th>Source</th><th>Primary use</th><th>Remaining caution</th></tr></thead><tbody>
+          <tr><td>Vendor sites and manuals</td><td>Confirm formal names, models and vendor context</td><td>Industry shorthand and historical usage may be absent</td></tr>
+          <tr><td>Industry standards</td><td>Confirm standard terminology and classifications</td><td>A standard name is not necessarily a real search query</td></tr>
+          <tr><td>Company pages</td><td>Confirm organization-specific names and product relationships</td><td>Names still need vendor and model context</td></tr>
+          <tr><td>Internal documents</td><td>Capture departmental shorthand and legacy-system forms</td><td>Local or outdated usage must not become a public standard</td></tr>
+          <tr><td>Search-result snippets</td><td>Provide candidate leads</td><td>Original material is required before ingestion</td></tr>
+        </tbody></table></div>
+        <p>Evidence review is therefore not a check for “some webpage.” Formal material supports canonical relationships; user-facing material supports retrieval variants. The two do not replace each other.</p>
+        <h3>What a usable evidence record contains</h3>
+        <p>A reviewable evidence record can be decomposed into:</p>
+        <pre><code>source_type: vendor_manual
+source_url: https://example.org/manual/ax100
+issuer: Example Vendor
+observed_variant: AX100
+entity_context: Alpha Controller series
+published_at: YYYY-MM-DD
+retrieved_at: YYYY-MM-DD
+content_hash: sha256(...)</code></pre>
+        <p><code>observed_variant</code> records the exact form in the material, <code>entity_context</code> records its referent, and <code>content_hash</code> detects later document changes. A mapping can then be revised with a specific document version in view.</p>
+        <p>A search snippet that was never opened must not be entered as verified evidence. Search leads and evidence records are different objects.</p>
+        <h3>Translation, transliteration, abbreviation and historical names differ</h3>
+        <p>English names may need exact spelling, Chinese names may be translated or transliterated, and abbreviations need evidence of acceptance. Calling all of them “English” or “short name” removes information needed for later decisions, so type and language context should remain distinct.</p>
+        <p>Historical names also need a notion of validity. They can help retrieve older documents but should not necessarily rank above current products or documents. <code>valid_from</code>, <code>valid_to</code> and document dates can guide later ranking instead of treating every name as current.</p>
+        <h3>Display forms and match keys are different</h3>
+        <p>Display variants preserve original case, spaces and punctuation. Auxiliary match keys may normalize case, width and whitespace. This retains the real form while avoiding duplicates caused only by formatting.</p>
+        <p>A match key reduces formatting noise; it does not establish identity. Entity ID, context and evidence still determine the relationship.</p>
+
+        <h2 id="validation">07. Sub-agent validation catches inconsistency before ingestion</h2>
+        <p>After generation and evidence filtering, another sub-agent validates the full dataset. Its role is to detect inconsistency, not to generate more aliases.</p>
+        <div class="table-wrap"><table><thead><tr><th>Check</th><th>Problem to detect</th></tr></thead><tbody>
+          <tr><td>Duplicate mappings</td><td>Identical variants or records for one entity</td></tr>
+          <tr><td>One variant, multiple entities</td><td>The same variant assigned to different canonical entities</td></tr>
+          <tr><td>Incorrect type</td><td>English, historical, departmental or model labels assigned incorrectly</td></tr>
+          <tr><td>Missing evidence</td><td>No reviewable evidence, or evidence that does not support the variant</td></tr>
+          <tr><td>Hierarchy confusion</td><td>A series treated as a model, or names from different vendors merged</td></tr>
+          <tr><td>Format problems</td><td>Nulls, invalid JSON, unusual symbols and inconsistent structures</td></tr>
+        </tbody></table></div>
+        <p>Some of these checks can be expressed programmatically:</p>
+        <pre><code>assert variant_type in allowed_variant_types
+assert evidence.observed_variant is not empty
+assert evidence.entity_context is compatible with entity
+assert no exact_duplicate(entity_id, variant, variant_type)</code></pre>
+        <p>“One variant, multiple entities” cannot simply raise a <code>COUNT(DISTINCT entity_id)</code> error. It may mean different entities share a name, or one entity was created twice. The first needs splitting; the second needs merging.</p>
+        <p>Validation produces an issue list rather than silently correcting and accepting records. Human sampling and targeted review retain the before-and-after differences.</p>
+        <p>Samples include ordinary records as well as cross-language, web-generated and easily confused candidates, avoiding a review of only the easiest cases.</p>
+
+        <h2 id="conflicts">08. Same-name conflicts require human judgment</h2>
+        <p>A variant mapping to several entities is an explicit data anomaly and cannot be resolved by automatic ranking alone.</p>
+        <p>The handling path is:</p>
+        <pre><code>Detect one variant mapped to multiple entities
+→ Pause automatic ingestion
+→ Check vendor, model and source for each entity
+→ Confirm, split or reject the mapping manually
+→ Record the final relationship</code></pre>
+        <p>Review does not simply choose the first candidate. It also checks whether the variant type is wrong, the canonical entity is duplicated, or the name genuinely refers to different objects.</p>
+        <div class="table-wrap"><table><thead><tr><th>Conflict</th><th>Review focus</th><th>Possible action</th></tr></thead><tbody>
+          <tr><td>One entity created twice</td><td>Compare canonical ID, vendor and model</td><td>Merge the entity while retaining valid variants</td></tr>
+          <tr><td>Similar model names across vendors</td><td>Check vendor, series and document context</td><td>Split the mappings; they cannot share one entity</td></tr>
+          <tr><td>Series treated as a specific model</td><td>Determine whether the name denotes a series or version</td><td>Move it to a series node or leave unresolved</td></tr>
+          <tr><td>Historical and current names overlap</td><td>Check effective dates, document dates and scope</td><td>Retain historical status and avoid affecting current ranking</td></tr>
+        </tbody></table></div>
+        <p>Some cases can be flagged automatically, but the final relationship still needs human confirmation. More rules do not automatically mean fewer errors; overly aggressive checks can erase legitimate distinctions.</p>
+        <p>If evidence remains inconclusive, an unresolved state is safer than a forced mapping and is excluded from production data.</p>
+
+        <h3>Three candidates through the complete workflow</h3>
+        <p>The preceding steps lead to three different outcomes:</p>
+        <div class="table-wrap"><table><thead><tr><th>Candidate</th><th>Path</th><th>Final state</th></tr></thead><tbody>
+          <tr><td>Name appears in an official manual with matching vendor and model</td><td>Record source and entity context, then pass full validation</td><td>Accepted into the variant table</td></tr>
+          <tr><td>LLM suggests a transliteration with no reliable supporting material</td><td>Retain the generation record and mark insufficient evidence</td><td>Rejected from production data</td></tr>
+          <tr><td>One abbreviation maps to models from different vendors</td><td>Pause ingestion and inspect vendor, series and documents manually</td><td>Split the mappings or leave unresolved</td></tr>
+        </tbody></table></div>
+        <p>All three outcomes need records. Keeping only accepted rows hides why candidates were rejected and makes it impossible to evaluate which generation methods create the most problems.</p>
+
+        <h2 id="delivery">09. Structured delivery: Excel is the format, not the boundary</h2>
+        <p>The current artifact is Excel because of delivery requirements, but it is already organized around entity–variant relationships and can be imported by other systems.</p>
+        <p>Two usage paths are relevant:</p>
+        <pre><code>Now: Excel panel → internal retrieval and review
+Next: entities and variants → graph nodes and relationships → multi-hop queries</code></pre>
+        <p>If no retrieval service is live, the accurate description is “graph- and retrieval-ready data,” not a deployed graph retrieval service.</p>
+        <h3>Future graph structure</h3>
+        <p>The current relationship is <code>entity → has variant → name</code>. Vendor, product series and industry classification can later become independent nodes for:</p>
+        <pre><code>Name variant → canonical entity → related document / organization / other entity</code></pre>
+        <p>Those relationships add context for conflict resolution and reduce the need to decide from name similarity alone.</p>
+        <h3>Renames and evidence updates should not erase history</h3>
+        <p>When a standard or vendor page changes a name, the old mapping should not simply be deleted. Historical documents and users may still use it. It can be marked as historical while the new formal name and effective date are added.</p>
+        <p>A changed evidence hash also triggers a review of whether the old mapping remains valid. This preserves older query paths without allowing outdated evidence to support new conclusions unnoticed.</p>
+
+        <h2 id="retrieval">10. Retrieval and ranking: establish coverage before priority</h2>
+        <p>The first goal is to let different input forms reach the same canonical entity. Complex weighting is unnecessary until that behavior is stable. Multiple matches still enter the human conflict process rather than returning whichever string is longest or highest-ranked.</p>
+        <p>Future ranking could consider:</p>
+        <ul>
+          <li>formality of the evidence source;</li>
+          <li>whether a name is current or historical;</li>
+          <li>whether it matches the user's usage context;</li>
+          <li>whether vendor and model constraints make the match more precise.</li>
+        </ul>
+        <p>These are possible improvements, not an already implemented ranking algorithm.</p>
+
+        <p>Corrections should retain the original candidate, the revised value and the reason instead of overwriting everything. This makes it possible to trace how a mapping changed and to distinguish generation, evidence and classification errors in later iterations.</p>
+
+        <h2 id="evaluation">11. Review and real use do not become an accuracy claim</h2>
+        <p>The data is already used in internal workflows. Specific applications and performance numbers remain private, and no improvement percentage is inferred from that fact.</p>
+        <p>Human sampling answers three questions:</p>
+        <ul>
+          <li>Have names from different entities been merged incorrectly?</li>
+          <li>Are common industry forms missing?</li>
+          <li>Are canonical names and variant types appropriate?</li>
+        </ul>
+        <p>Sampling should cover different risk layers rather than relying only on random rows. Formal sources, LLM suggestions, cross-language forms, historical names and same-name conflicts fail in different ways and need separate samples. Every issue flagged by the sub-agent goes to review instead of random sampling.</p>
+        <p>Review also feeds back into the rules. Repeated translation errors should change generation constraints, unreliable sources should lose priority, and ambiguous names should require more vendor or model context. Otherwise, review fixes the current row without reducing the next batch's errors.</p>
+        <p>Review also covers names that are valid but unsuitable. An official abbreviation may exist without being what users actually type, and an LLM translation may be grammatically correct but unused in practice.</p>
+        <p>A later quantitative evaluation could use a fixed query set to compare canonical-entity recall before and after the mapping, stratified by language, historical names and departmental usage. Those results are not published here.</p>
+        <h3>Quality dimensions worth tracking separately</h3>
+        <div class="table-wrap"><table><thead><tr><th>Dimension</th><th>Calculation</th><th>What it does not mean</th></tr></thead><tbody>
+          <tr><td>Evidence pass rate</td><td>Variants with valid evidence / all candidates</td><td>Not entity-classification accuracy</td></tr>
+          <tr><td>Same-name conflict rate</td><td>Variants mapped to multiple entities / all variants</td><td>Not an LLM hallucination rate; includes genuine name collisions</td></tr>
+          <tr><td>Duplicate-record rate</td><td>Duplicate entity–variant relationships / all relationships</td><td>Only a data-consistency measure</td></tr>
+          <tr><td>Human acceptance rate</td><td>Accepted candidates / reviewed candidates</td><td>Sensitive to sample composition, not overall accuracy</td></tr>
+          <tr><td>Query hit rate</td><td>Queries resolving to the canonical entity / fixed query set</td><td>Requires fixed queries and adjudication rules</td></tr>
+        </tbody></table></div>
+        <p>These measurements describe evidence, conflicts, deduplication, review and retrieval. They should not be averaged into a single “system accuracy.” While the sample is still changing, preserving the current state is usually more honest than publishing a static score.</p>
+
+        <h2 id="review">12. Review</h2>
+        <p>The central task is not to make every name uniform. It is to manage names, entities and evidence as separate but related objects:</p>
+        <div class="table-wrap"><table><thead><tr><th>Design</th><th>Purpose</th></tr></thead><tbody>
+          <tr><td>One entity with many variants</td><td>Preserve actual usage across regions, languages and teams</td></tr>
+          <tr><td>Document extraction separated from LLM suggestions</td><td>Balance coverage with hallucination control</td></tr>
+          <tr><td>Rejection on insufficient evidence</td><td>Keep unverified forms out of production</td></tr>
+          <tr><td>Full sub-agent validation</td><td>Detect duplicates, type errors, missing sources and hierarchy problems</td></tr>
+          <tr><td>Human review for same-name conflicts</td><td>Prevent automatic ranking from merging distinct entities</td></tr>
+          <tr><td>Relational panel in Excel</td><td>Meet current delivery needs while remaining graph-ready</td></tr>
+        </tbody></table></div>
+        <p>The value comes from traceable mappings and review records, not record count alone. Adding vendor, product-series and industry nodes can later strengthen conflict resolution and result ranking.</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">More field notes ↑</a></div></footer>
+</body>
+</html>

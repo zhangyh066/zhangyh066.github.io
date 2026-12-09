@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="工程实体的多名称治理：标准实体、名称变体、候选生成、证据过滤、子 Agent 校验、人工复核和面向图谱的结构化交付。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article"><meta property="og:title" content="工程实体的多名称治理：从候选生成到结构化交付"><meta property="og:description" content="一套不依赖单一格式化规则的实体名称映射方法。"><meta property="og:url" content="https://zhangyh066.github.io/blog/entity-name-governance/">
+  <title>工程实体的多名称治理 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/entity-name-governance/"><link rel="alternate" hreflang="en" href="en.html"><link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../../styles.css?v=journal-6"><link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script><script src="../blog.js?v=6" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div><a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header"><a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg></button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航"><a href="../../index.html">首页</a><a href="../../index.html#about">关于</a><a href="../../index.html#experience">经历</a><a href="../../index.html#projects">项目</a><a class="is-current" href="../" aria-current="page">博客</a><a href="../fiction/">创作</a><a href="../../index.html#reading">阅读</a><a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+  <main class="article-main" id="main">
+    <header class="article-hero"><div class="article-kicker">FIELD NOTE 006 · DATA GOVERNANCE · ENTITY RESOLUTION</div>
+      <h1>工程实体的多名称治理：<br>从候选生成到结构化交付</h1>
+      <p class="article-subtitle">一个实体可能同时拥有正式名称、英文写法、历史名称、部门惯用名和型号变体。本文记录如何生成候选、核验证据、处理冲突，并将结果整理为可供图谱与检索使用的结构化数据。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 26 分钟</span></div>
+      <div class="article-links"><a class="underlined-link" href="en.html" lang="en">Read in English ↗</a></div>
+    </header>
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录"><span>IN THIS NOTE</span><ol>
+        <li><a href="#scope">任务与隐私边界</a></li><li><a href="#problem">不只是格式统一</a></li><li><a href="#model">实体数据模型</a></li><li><a href="#candidates">候选名称生成</a></li><li><a href="#llm">LLM 的角色</a></li><li><a href="#evidence">证据过滤</a></li><li><a href="#validation">子 Agent 全体校验</a></li><li><a href="#conflicts">同名冲突复核</a></li><li><a href="#delivery">结构化交付</a></li><li><a href="#retrieval">检索与排序</a></li><li><a href="#evaluation">抽样与实际使用</a></li><li><a href="#review">方法回顾</a></li>
+      </ol></aside>
+      <article class="article-body" id="article">
+        <details class="mobile-toc"><summary>展开文章目录</summary><ol><li><a href="#scope">任务与隐私边界</a></li><li><a href="#problem">不只是格式统一</a></li><li><a href="#model">实体数据模型</a></li><li><a href="#candidates">候选名称生成</a></li><li><a href="#llm">LLM 的角色</a></li><li><a href="#evidence">证据过滤</a></li><li><a href="#validation">子 Agent 全体校验</a></li><li><a href="#conflicts">同名冲突复核</a></li><li><a href="#delivery">结构化交付</a></li><li><a href="#retrieval">检索与排序</a></li><li><a href="#evaluation">抽样与实际使用</a></li><li><a href="#review">方法回顾</a></li></ol></details>
+
+        <h2 id="scope">01. 任务与隐私边界</h2>
+        <p>这项工作从内部系统导出的实体数据开始。目标不是简单清理名称，而是为一个标准实体收集业界实际使用的不同写法，形成后续检索和图谱导入可以复用的数据。</p>
+        <p>本文不描述具体企业、设备、行业、内部系统或原始记录，统一使用“实体”“名称变体”和“来源”这些中性概念。示例中的编号与写法均为虚构，规模只保留“数万条”这一量级。</p>
+        <p>实现过程中使用了 AI 辅助编程，但文章重点不在 Vibe coding，而在数据模型、候选证据和复核流程。</p>
+        <h3>最终需要回答的四个问题</h3>
+        <ul>
+          <li>一个名称变体是否真实存在并被业界使用？</li>
+          <li>它应该映射到哪个标准实体？</li>
+          <li>支持这一映射的证据是什么？</li>
+          <li>出现同名冲突时，谁来做最后判断？</li>
+        </ul>
+        <p>这四个问题决定了后续不能只做一张“原始名称—规范名称”的清洗表。</p>
+
+        <h2 id="problem">02. 不只是格式统一：不同地区使用的是不同命名体系</h2>
+        <p>统一大写、删除空格和标点只能解决很小一部分问题。真正影响检索的是：正式名称与业界惯用名不同，不同地区、语言和部门对同一实体使用不同叫法。</p>
+        <p>名称差异至少包括：</p>
+        <div class="table-wrap"><table><thead><tr><th>类型</th><th>需要处理的内容</th><th>为什么不能只靠格式化</th></tr></thead><tbody>
+          <tr><td>简称与全称</td><td>正式全称、行业缩写、内部简称</td><td>缩写本身需要外部语义或来源</td></tr>
+          <tr><td>中英文与音译</td><td>英文、中文、音译和直译变体</td><td>翻译可能不唯一，不能机械互译</td></tr>
+          <tr><td>型号与系列</td><td>型号写法、系列名和具体版本</td><td>系列不能无条件当成具体型号</td></tr>
+          <tr><td>历史名称</td><td>更名前名称、旧版文档中的叫法</td><td>需要保留时间背景和来源</td></tr>
+          <tr><td>部门惯用名</td><td>不同团队在同一组织内的习惯表达</td><td>可能从未出现在公开标准中</td></tr>
+        </tbody></table></div>
+        <p>因此，名称治理的目标不是让所有名称看起来一致，而是保留差异，同时建立它们与标准实体之间的映射。</p>
+
+        <h2 id="model">03. 数据模型：一个实体对应多个名称变体</h2>
+        <p>交付给下游的 Excel 采用类似数据库的面板结构，而不是一张只含标准名称的维表。每一行代表一个“实体—名称变体”关系：</p>
+        <pre><code>entity_id
+canonical_name
+variant
+variant_type
+source</code></pre>
+        <p>当前保留的核心字段是标准实体名称、变体类型和来源。负责人固定时，不必为了形式完整而额外增加确认人或确认状态。</p>
+        <p>例如，一个实体可能对应三行，而不是三行互相独立的设备：</p>
+        <pre><code>entity_024, Example Canonical Name, example_full_name, formal, source_A
+entity_024, Example Canonical Name, example_short_name, abbreviation, source_B
+entity_024, Example Canonical Name, example_legacy_name, historical, source_C</code></pre>
+        <p>读取时，<code>entity_024</code> 决定它们是不是同一实体，<code>variant</code> 决定用户可以用哪些写法找到它，<code>source</code> 则决定这条映射能否回查。重复变体可以合并，重复实体不能仅凭名称合并。</p>
+        <h3>为什么变体类型和来源必须保留</h3>
+        <p>如果把所有写法都压成设备节点的一个字符串数组，后续很难回答：</p>
+        <ul>
+          <li>这是正式简称还是历史叫法？</li>
+          <li>这是公开资料中的名称，还是 LLM 补充的候选？</li>
+          <li>它来自厂商手册、行业标准、企业页面，还是内部历史文档？</li>
+          <li>这条映射是否可以追溯和复核？</li>
+        </ul>
+        <p>保留类型和来源后，检索阶段可以先追求命中，后续再按证据类型调整排序，而不需要重新整理整张表。</p>
+        <h3>标准名称与常用名称可以不同</h3>
+        <p>面向全球使用时，正式名称、业界常用名和内部惯用名可能并不相同。标准名称用于稳定引用，名称变体用于覆盖真实查询。两者同时存在，不需要强迫用户只使用其中一个。</p>
+
+        <h2 id="candidates">04. 候选名称生成：先扩大覆盖，再收紧证据</h2>
+        <p>候选生成同时使用内部历史文档、产品手册、行业标准、企业页面和 LLM 补充。公开资料提供可追溯叫法，LLM 则补充中英文、缩写、音译和型号写法的候选。</p>
+        <p>整个流程不是让 LLM 自由生成一张别名表，而是将材料分成两条路径：</p>
+        <pre><code>内部与公开材料
+→ 提取真实出现的名称
+→ 形成有来源候选
+
+LLM 补充
+→ 翻译、缩写、音译和型号候选
+→ 进入 Agent 复核与人工抽样</code></pre>
+        <p>直接来自文档的候选也要检查语境。一个词出现在手册中，不等于它一定指当前实体；但 LLM 补出的写法如果没有可靠来源，则不能进入正式数据。</p>
+        <h3>生成阶段不宜过早去重</h3>
+        <p>在候选阶段，跨语言、音译和型号变体需要保留适度覆盖。过早删除“看起来不标准”的写法，会让后续检索失去真实用户输入。去重应发生在实体映射和证据校验之后，而不是生成之前。</p>
+
+        <h2 id="llm">05. LLM 的角色：补充候选，不决定事实</h2>
+        <p>LLM 适合列出可能的英文、缩写、音译和格式变体，但它不知道某个写法是否真正被业界接受，也可能生成不存在的名称或错误的实体关系。</p>
+        <p>因此，LLM 输出只进入候选池，后续经过三层限制：</p>
+        <ol>
+          <li>子 Agent 检查格式、重复、类型和明显语义错误；</li>
+          <li>Agent 搜索公开证据，确认写法及其实际指向；</li>
+          <li>人工抽样检查候选是否适合进入正式数据。</li>
+        </ol>
+        <p>如果证据不足，候选会被丢弃，而不是因为模型说得肯定就保留。没有可靠证据这一条规则，对 LLM 生成内容尤其重要。</p>
+        <h3>提示词只约束任务，不替代校验</h3>
+        <p>可以要求 LLM 按类型输出候选，但不要求它“保证正确”。结构可以很简单：</p>
+        <pre><code>entity: entity_024
+candidates:
+  - variant: example_variant_a
+    type: english
+    basis: language_variant
+  - variant: example_variant_b
+    type: abbreviation
+    basis: lexical_shortening</code></pre>
+        <p><code>basis</code> 只说明生成依据，不等于外部证据。真正的证据仍需要由后续检索和人工复核提供。</p>
+        <h3>一个候选生成示例</h3>
+        <p>假设标准名称为虚构的 <code>Alpha Controller AX-100</code>，生成阶段可能得到：</p>
+        <div class="table-wrap"><table><thead><tr><th>候选</th><th>来源路径</th><th>后续需要检查什么</th></tr></thead><tbody>
+          <tr><td>阿尔法控制器</td><td>中文资料提取</td><td>中文材料是否明确指向 AX-100</td></tr>
+          <tr><td>AX100</td><td>规则或 LLM 建议去连字符</td><td>是否确有这种写法，是否与其他型号混淆</td></tr>
+          <tr><td>AX 控制器</td><td>行业常用简称</td><td>是系列简称还是 AX-100 专称</td></tr>
+          <tr><td>AX-100 系列</td><td>产品资料中的系列表达</td><td>不能直接当成具体型号，需要单独建层级</td></tr>
+        </tbody></table></div>
+        <p>这里没有一个步骤是简单改格式。去连字符需要验证写法是否存在，简称需要区分系列与型号，中文翻译需要确认实际指向。候选越丰富，后续证据和冲突校验就越不能省略。</p>
+
+        <h2 id="evidence">06. 证据过滤：既验证名称，也验证它指向谁</h2>
+        <p>公开检索主要关注厂商官网、产品手册、行业标准和企业页面。搜索结果需要同时回答两个问题：</p>
+        <ul>
+          <li>这个名称变体是否真的存在？</li>
+          <li>该材料是否明确指向当前实体？</li>
+        </ul>
+        <p>一个名称在多个页面中出现，并不自动证明它适合当前实体。产品系列、跨厂商通用名和相似型号都可能造成误配，因此还需要结合厂商、型号或类别检查语境。</p>
+        <h3>证据不足就丢弃</h3>
+        <p>没有可靠证据的候选不会进入正式数据。这里的“丢弃”不是否定名称本身，而是表示当前无法证明它适合这条映射。保留这种负面结果，可以避免后续把未经验证的写法传播到更多系统。</p>
+        <p>证据也需要记录到变体层级，而不是只给整个实体附一个链接。不同变体可能来自不同语言和不同文档，共用同一条来源并不总是合理。</p>
+        <h3>不同来源能证明的内容不同</h3>
+        <div class="table-wrap"><table><thead><tr><th>来源</th><th>主要用途</th><th>仍需注意</th></tr></thead><tbody>
+          <tr><td>厂商官网与产品手册</td><td>确认正式名称、型号和厂商语境</td><td>可能不覆盖行业惯用名或历史叫法</td></tr>
+          <tr><td>行业标准</td><td>确认规范术语和分类关系</td><td>标准名称不一定是用户实际搜索词</td></tr>
+          <tr><td>企业页面</td><td>确认企业自身使用的名称与产品关系</td><td>不同企业的写法仍需与厂商和型号交叉核对</td></tr>
+          <tr><td>内部历史文档</td><td>补充部门惯用名和旧系统写法</td><td>需要防止把过时或局部用法当成公开标准</td></tr>
+          <tr><td>普通搜索结果</td><td>提供候选线索</td><td>不能仅凭搜索摘要直接入库，需要回到原始材料</td></tr>
+        </tbody></table></div>
+        <p>因此，证据复核不是简单检查“有没有网页”。来源越接近正式材料，越适合确认标准关系；内部文档越接近真实用户，越适合补充检索变体。两者不能互相替代。</p>
+        <h3>一条可用的证据记录长什么样</h3>
+        <p>为了支持回查，证据字段可以拆成：</p>
+        <pre><code>source_type: vendor_manual
+source_url: https://example.org/manual/ax100
+issuer: Example Vendor
+observed_variant: AX100
+entity_context: Alpha Controller series
+published_at: YYYY-MM-DD
+retrieved_at: YYYY-MM-DD
+content_hash: sha256(...)</code></pre>
+        <p><code>observed_variant</code> 记录材料中实际出现的写法，<code>entity_context</code> 记录它指向的对象，<code>content_hash</code> 用于发现文档更新。这样，后续修改或删除别名时，可以说明依据来自哪一版材料。</p>
+        <p>如果来源只提供搜索摘要而没有打开原文，就不应直接填入 <code>source_url</code> 并标记为已核验。搜索线索与证据记录需要分开。</p>
+        <h3>翻译、音译、缩写和历史名称不是同一种变体</h3>
+        <p>英文原名可能需要保留完整拼写，中文名可能来自直译或行业音译，缩写则需要验证是否被接受。将它们统一标为“英文”或“简称”会丢失后续判断所需的信息，因此类型和语言环境最好能够区分。</p>
+        <p>历史名称还需要有效期概念。旧文档中的名称可以用于查找历史材料，但不应默认排在当前产品或当前文档之前。后续排序可以参考 <code>valid_from</code>、<code>valid_to</code> 和材料日期，而不是把所有名称视为同时有效。</p>
+        <h3>展示名称与匹配键分开</h3>
+        <p>用于展示的变体需要保留原始大小写、空格和标点；用于辅助匹配的键才可以做大小写、全半角和空白归一化。这样既保留真实写法，也避免因为格式差异产生重复记录。</p>
+        <p>匹配键只能减少格式噪声，不能决定实体身份。真正决定身份的仍然是实体编号、语境和证据。</p>
+
+        <h2 id="validation">07. 子 Agent 全体校验：把一致性问题放在入库前</h2>
+        <p>候选生成和证据过滤后，另一个子 Agent 负责全体校验。它检查的是数据集内部是否一致，而不是再次生成新别名。</p>
+        <div class="table-wrap"><table><thead><tr><th>校验项</th><th>需要发现的问题</th></tr></thead><tbody>
+          <tr><td>重复映射</td><td>同一实体出现完全重复的变体或记录</td></tr>
+          <tr><td>一变体多实体</td><td>同一名称变体被分配给不同标准实体</td></tr>
+          <tr><td>类型错误</td><td>英文、历史名、部门叫法或型号被错误分类</td></tr>
+          <tr><td>来源缺失</td><td>候选没有可复核证据，或证据不支持该变体</td></tr>
+          <tr><td>层级混淆</td><td>产品系列被误当成具体型号，或不同厂商名称被合并</td></tr>
+          <tr><td>格式异常</td><td>空值、无效 JSON、异常符号和结构不一致</td></tr>
+        </tbody></table></div>
+        <p>其中一部分规则可以程序化表达：</p>
+        <pre><code>assert variant_type in allowed_variant_types
+assert evidence.observed_variant is not empty
+assert evidence.entity_context is compatible with entity
+assert no exact_duplicate(entity_id, variant, variant_type)</code></pre>
+        <p>“一变体多实体”不能只用 <code>COUNT(DISTINCT entity_id)</code> 报错，还要检查是不是同一实体被重复建立。前者需要拆分，后者需要合并，处理方向相反。</p>
+        <p>全体校验输出问题清单，不直接修改后悄悄通过。问题记录进入人工抽样和必要的定向复核，保留修正前后的差异。</p>
+        <p>抽样既包括普通记录，也包括跨语言、网络生成和容易混淆的候选。这样可以避免只检查最容易通过的部分。</p>
+
+        <h2 id="conflicts">08. 同名冲突：一个变体对应多个实体时必须人工判断</h2>
+        <p>同一名称变体被多个实体命中，是明确的数据异常，不能通过自动排序直接解决。</p>
+        <p>典型处理流程是：</p>
+        <pre><code>发现同一变体对应多个实体
+→ 暂停自动入库
+→ 核对各实体的厂商、型号和来源
+→ 人工确认保留、拆分或丢弃
+→ 记录最终映射</code></pre>
+        <p>人工复核不只是从候选里随便选一个。它还要判断：是别名类型填错、标准实体本身重复，还是同名确实指向不同对象。</p>
+        <div class="table-wrap"><table><thead><tr><th>冲突情况</th><th>复核重点</th><th>可能处理</th></tr></thead><tbody>
+          <tr><td>同一实体被重复建立</td><td>标准编号、厂商和型号是否一致</td><td>合并标准实体，保留全部有效变体</td></tr>
+          <tr><td>不同厂商使用相似型号</td><td>厂商、产品系列和文档上下文</td><td>拆分映射，不能共用同一实体</td></tr>
+          <tr><td>系列名被当成具体型号</td><td>名称指向系列还是版本</td><td>调整到系列节点或保留未决</td></tr>
+          <tr><td>历史名称与当前名称重叠</td><td>生效时间、文档时间和业务范围</td><td>保留历史标记，避免旧名影响当前排序</td></tr>
+        </tbody></table></div>
+        <p>这些情况中，有些可以自动标记，但最终实体关系仍需要人工确认。否则，校验规则越复杂，越可能把合理的业务差异误删。</p>
+        <p>如果证据仍不足，保留未决状态比强行指定一个实体更安全。这里的未决不进入正式可用数据。</p>
+
+        <h3>三条候选如何走完整个流程</h3>
+        <p>将前面的步骤串起来，可以把候选分成三种结局：</p>
+        <div class="table-wrap"><table><thead><tr><th>候选情况</th><th>处理路径</th><th>最终状态</th></tr></thead><tbody>
+          <tr><td>正式手册中出现名称，厂商与型号一致</td><td>记录来源和实体上下文，通过全体校验</td><td>进入正式变体表</td></tr>
+          <tr><td>LLM 补充了一个音译，但找不到可靠材料</td><td>保留生成记录，标记证据不足</td><td>丢弃，不进入正式数据</td></tr>
+          <tr><td>同一缩写对应两个不同厂商的型号</td><td>暂停自动入库，人工核对厂商、系列和文档</td><td>拆分映射或保留未决</td></tr>
+        </tbody></table></div>
+        <p>这三种结果都应有记录。只保留通过项，会让后续维护者无法知道某条候选曾经为什么被拒绝，也无法评估哪些生成方式更容易产生问题。</p>
+
+        <h2 id="delivery">09. 结构化交付：Excel 是交付格式，不是数据边界</h2>
+        <p>由于交付要求，当前产物以 Excel 保存，但结构已经按实体和变体关系组织，可以被其他系统继续导入。</p>
+        <p>下游可以沿两条路径使用：</p>
+        <pre><code>当前：Excel 面板 → 内部检索与复核
+后续：实体与变体 → 图谱节点与关系 → 多跳查询</code></pre>
+        <p>如果检索服务尚未正式上线，文章将其表述为“面向图谱导入和检索的数据资产”，不把未来能力写成已经上线。</p>
+        <h3>后续图谱结构</h3>
+        <p>当前基本关系是 <code>实体 → 拥有变体 → 名称</code>。后续可以把厂商、产品系列和行业分类建成独立节点，以支持：</p>
+        <pre><code>名称变体 → 标准实体 → 相关文档 / 企业 / 其他实体</code></pre>
+        <p>厂商和产品系列独立建模后，同名冲突还可以带上更多上下文，减少只凭名称判断的需要。</p>
+        <h3>实体更名与证据更新不要直接抹掉历史</h3>
+        <p>如果标准文件或厂商页面发生更名，旧映射不宜直接删除。旧名称仍可能出现在历史文档和用户查询中，可以将其标记为历史变体，并补充新的正式名称及生效时间。</p>
+        <p>证据内容哈希发生变化时，也需要重新检查原映射是否仍成立。这样既保留旧查询路径，也避免旧证据在不知情的情况下继续支持新结论。</p>
+
+        <h2 id="retrieval">10. 检索与排序：先保证命中，再考虑优先级</h2>
+        <p>当前阶段优先让不同写法的输入能够定位到同一个标准实体，不急着设计复杂权重。只有命中稳定后，才有必要讨论正式名称、行业标准、英文和部门惯用名谁应该排在前面。</p>
+        <p>如果多个实体命中同一名称，则进入前面的人工冲突流程，而不是直接按字符串长度或搜索得分返回第一条。</p>
+        <p>未来排序可以参考：</p>
+        <ul>
+          <li>证据来源是否正式；</li>
+          <li>名称是否当前有效，还是历史名称；</li>
+          <li>名称是否来自用户惯用语境；</li>
+          <li>实体是否具有更精确的厂商和型号约束。</li>
+        </ul>
+        <p>这些是后续改进方向，不写成已经实施的排序算法。</p>
+
+        <p>复核后的修改也尽量保留原候选、修改结果和修改原因，而不是直接覆盖。这样既能追踪一条映射怎样变化，也能在后续规则调整时判断错误来自生成、证据还是人工分类。</p>
+
+        <h2 id="evaluation">11. 抽样与实际使用：不把使用本身写成准确率</h2>
+        <p>数据已经投入内部流程使用，但具体应用场景和效果数字不展开。文章不据此声称命中率提升多少，也不编造精确评估结论。</p>
+        <p>人工抽样主要回答三类问题：</p>
+        <ul>
+          <li>是否把不同实体的名称错误合并；</li>
+          <li>是否遗漏了业界常见的写法；</li>
+          <li>标准名称和变体类型是否合适。</li>
+        </ul>
+        <p>抽样还需要覆盖不同风险层，而不能只随机看几条。正式来源、LLM 补充、跨语言、历史名称和同名冲突分别具有不同错误概率，应该分层抽取。子 Agent 标记的问题记录则全部进入复核，不进入随机抽样。</p>
+        <p>复核结果还要能回到规则：连续出现某类错译时，调整生成约束；某类来源频繁错配时，降低其优先级；某类名称需要更多语境时，增加厂商或型号字段。否则，人工复核只能修正当前行，无法减少下一批错误。</p>
+        <p>抽样除了检查是否存在错误，也会复核名称是否“看起来正确但不适合”。例如一个正式缩写可能存在，却不是用户实际使用的叫法；一个 LLM 翻译可能语法正确，但业界并不使用。</p>
+        <p>后续若要形成量化评估，可以建立固定查询集，比较改进前后能否定位到标准实体，并按语言、历史名称和部门惯用名分层统计。当前不公开这些数字。</p>
+        <h3>可以分别跟踪的质量维度</h3>
+        <div class="table-wrap"><table><thead><tr><th>维度</th><th>计算方式</th><th>不能误读成什么</th></tr></thead><tbody>
+          <tr><td>证据通过率</td><td>证据合格变体 / 全部候选变体</td><td>不等于实体分类准确率</td></tr>
+          <tr><td>同名冲突率</td><td>出现多实体映射的变体 / 全部变体</td><td>不是模型幻觉率，包含真实同名情况</td></tr>
+          <tr><td>重复记录率</td><td>重复实体—变体关系 / 全部关系</td><td>只说明数据一致性</td></tr>
+          <tr><td>人工接受率</td><td>人工接受候选 / 已复核候选</td><td>受样本结构影响，不能代表全体准确率</td></tr>
+          <tr><td>查询命中率</td><td>能定位到标准实体的查询 / 固定查询集</td><td>需要固定查询和判定口径</td></tr>
+        </tbody></table></div>
+        <p>这些指标分别描述证据、冲突、去重、人工复核和实际检索。它们不应该再被平均成一个“系统准确率”。如果样本还在变化，保留当前状态通常比给一个静态分数更准确。</p>
+
+        <h2 id="review">12. 方法回顾</h2>
+        <p>这项工作的关键不在于把名称格式处理得多整齐，而在于把名称、实体和证据分开管理：</p>
+        <div class="table-wrap"><table><thead><tr><th>设计</th><th>解决的问题</th></tr></thead><tbody>
+          <tr><td>一个实体对应多个名称变体</td><td>保留不同地区、语言和部门的真实叫法</td></tr>
+          <tr><td>材料提取与 LLM 补充分开</td><td>兼顾覆盖范围和生成式幻觉控制</td></tr>
+          <tr><td>证据不足就丢弃</td><td>防止未经验证的写法进入正式数据</td></tr>
+          <tr><td>子 Agent 全体校验</td><td>提前发现重复、类型、来源和层级问题</td></tr>
+          <tr><td>同名冲突人工复核</td><td>避免自动排序把多个实体错误合并</td></tr>
+          <tr><td>Excel 采用关系型面板结构</td><td>满足当前交付，也便于后续图谱导入</td></tr>
+        </tbody></table></div>
+        <p>这套流程的价值来自可追踪的映射和复核记录，而不是单纯的数量。后续增加厂商、产品系列和行业分类节点后，还可以继续提高冲突判断和结果排序的依据。</p>
+      </article>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="footer-bottom" style="margin-top:0"><span>© <span data-year>2026</span> Julian Zhang</span><a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a><a href="../">更多工作笔记 ↑</a></div></footer>
+</body>
+</html>
