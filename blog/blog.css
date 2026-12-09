@@ -50,7 +50,7 @@
 .article-toc ol { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: toc; }
 .article-toc li { counter-increment: toc; }
 .article-toc a { display: block; padding: 8px 0; color: var(--muted); font-size: 11px; line-height: 1.6; text-decoration: none; }
-.article-toc a::before { content: "0" counter(toc); margin-right: 8px; color: var(--clay); font-family: var(--mono); font-size: 9px; }
+.article-toc a::before { content: counter(toc, decimal-leading-zero); margin-right: 8px; color: var(--clay); font-family: var(--mono); font-size: 9px; }
 .article-toc a:hover, .article-toc a.is-current { color: var(--ink); }
 .mobile-toc { display: none; }
 .article-body { min-width: 0; }
@@ -65,6 +65,12 @@
 .article-body a { text-decoration-color: var(--clay); }
 .article-body blockquote { margin: 30px 0; padding: 18px 25px; background: var(--paper-deep); border-left: 3px solid var(--clay); }
 .article-body blockquote p { font-family: var(--serif); font-size: 19px; }
+.article-body .formula { overflow-x: auto; margin: 25px 0; padding: 22px 25px; color: var(--ink); background: var(--paper-deep); border-left: 3px solid var(--clay); font-family: var(--serif); font-size: 19px; line-height: 1.9; }
+.article-body .formula code { padding: 0; background: none; font-size: .9em; }
+.article-body .reference-list { padding-left: 22px; }
+.article-body .reference-list li { font-size: 13px; line-height: 1.9; }
+.article-body .reference-list li + li { margin-top: 14px; }
+.article-body .reference-list a { overflow-wrap: anywhere; }
 .article-body code { padding: .12em .35em; background: var(--paper-deep); border-radius: 3px; font-family: var(--mono); font-size: .86em; }
 .article-body pre { position: relative; overflow: auto; margin: 25px 0; padding: 25px; color: #f2eee6; background: #242321; border-radius: 5px; line-height: 1.75; }
 .article-body pre code { padding: 0; color: inherit; background: none; font-size: 12px; }

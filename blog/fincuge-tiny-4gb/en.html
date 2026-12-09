@@ -16,7 +16,7 @@
   <link rel="alternate" hreflang="zh-CN" href="./">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../styles.css?v=journal-5">
-  <link rel="stylesheet" href="../blog.css?v=1">
+  <link rel="stylesheet" href="../blog.css?v=2">
   <script>document.documentElement.classList.add('js');</script>
   <script src="../blog.js?v=3" defer></script>
 </head>
@@ -42,7 +42,7 @@
       <div class="article-kicker">FIELD NOTE 001 · SMALL MODELS · REPRODUCTION</div>
       <h1>A 4GB GPU Is Enough—<br>If the Problem Is Narrow Enough</h1>
       <p class="article-subtitle">I did not start this project to prove that a small model could “beat” a frontier model. I wanted to run focused Chinese financial NLP locally, on a GTX 1650, without sending text to a hosted API.</p>
-      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>12 MIN READ</span></div>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>25 MIN READ · TECHNICAL REPORT</span></div>
       <div class="article-links">
         <a class="underlined-link" href="https://github.com/zhangyh066/fincuge-tiny" target="_blank" rel="noopener noreferrer">Code on GitHub ↗</a>
         <a class="underlined-link" href="https://github.com/zhangyh066/fincuge-tiny/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Download adapters ↗</a>
@@ -54,20 +54,25 @@
       <aside class="article-toc" aria-label="Table of contents">
         <span>IN THIS NOTE</span>
         <ol>
+          <li><a href="#setup">Experimental setup</a></li>
           <li><a href="#results">Results and limits</a></li>
-          <li><a href="#memory">Before quantization</a></li>
-          <li><a href="#softmax">No essay required</a></li>
-          <li><a href="#harness">When not to trust</a></li>
+          <li><a href="#memory">LoRA and memory</a></li>
+          <li><a href="#softmax">Restricted softmax</a></li>
+          <li><a href="#evaluation">Layered evaluation</a></li>
+          <li><a href="#harness">Decisions and voting</a></li>
+          <li><a href="#errors">Error analysis</a></li>
           <li><a href="#failures">What failed</a></li>
-          <li><a href="#quickstart">Run it yourself</a></li>
-          <li><a href="#limitations">Open problems</a></li>
+          <li><a href="#comparison">Comparison validity</a></li>
+          <li><a href="#quickstart">Reproduction checklist</a></li>
+          <li><a href="#limitations">Limitations and next steps</a></li>
+          <li><a href="#references">References</a></li>
         </ol>
       </aside>
 
       <article class="article-body" id="article">
         <details class="mobile-toc">
           <summary>Table of contents</summary>
-          <ol><li><a href="#results">Results and limits</a></li><li><a href="#memory">Before quantization</a></li><li><a href="#softmax">No essay required</a></li><li><a href="#harness">When not to trust</a></li><li><a href="#failures">What failed</a></li><li><a href="#quickstart">Run it yourself</a></li><li><a href="#limitations">Open problems</a></li></ol>
+          <ol><li><a href="#setup">Experimental setup</a></li><li><a href="#results">Results and limits</a></li><li><a href="#memory">LoRA and memory</a></li><li><a href="#softmax">Restricted softmax</a></li><li><a href="#evaluation">Layered evaluation</a></li><li><a href="#harness">Decisions and voting</a></li><li><a href="#errors">Error analysis</a></li><li><a href="#failures">What failed</a></li><li><a href="#comparison">Comparison validity</a></li><li><a href="#quickstart">Reproduction checklist</a></li><li><a href="#limitations">Limitations and next steps</a></li><li><a href="#references">References</a></li></ol>
         </details>
 
         <p>The result is <strong>FinCUGE-Tiny</strong>: three LoRA adapters for Qwen3-0.6B covering sentiment classification, financial news classification and event-entity extraction. Each adapter is about 20MiB. Training took one epoch and less than three hours per task, with a measured peak of 1.55GB VRAM.</p>
@@ -78,7 +83,46 @@
           <p>The adapters are distributed through GitHub Releases. <code>download_weights.py</code> creates the standard PEFT layout and verifies SHA-256 checksums. The Qwen3 base model downloads separately, or you can point <code>QWEN_MODEL</code> to an existing local copy.</p>
         </aside>
 
-        <h2 id="results">01. Results, with the comparison limits attached</h2>
+        <h2 id="setup">01. Experimental setup: fix the question, data and comparison first</h2>
+        <p>The experiment answers three separate questions rather than asking whether a small model is generally “good”:</p>
+        <ol>
+          <li><strong>Resources:</strong> can one 4GB consumer GPU train and run all three tasks?</li>
+          <li><strong>Effectiveness:</strong> under identical data and scoring code, how much does LoRA improve over the same zero-shot base?</li>
+          <li><strong>Engineering:</strong> can validation, confidence and abstention become an observable inference path rather than an opaque model file?</li>
+        </ol>
+        <p>Accuracy answers the second question. Memory and latency answer the first. Schema validation, confidence coverage and generation cost answer the third.</p>
+
+        <h3>Data and tasks</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Task</th><th>Training</th><th>Final evaluation</th><th>Instructions</th><th>Main metrics</th></tr></thead>
+            <tbody>
+              <tr><td>Sentiment, 3 classes</td><td>16,157</td><td>2,020</td><td>9</td><td>Accuracy, per-class F1</td></tr>
+              <tr><td>News, 7 classes</td><td>7,071</td><td>884</td><td>1</td><td>Accuracy, latency</td></tr>
+              <tr><td>Event-entity extraction</td><td>11,752</td><td>1,464</td><td>121</td><td>Exact / lenient match, P-R-F1, source constraint</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The data comes from an instruction-formatted FinCUGE release. Conversion scripts and data are included. Final metrics use the independent evaluation files above. The training loop separately holds out 10% of the training rows for checkpoint selection and overfitting checks; those two uses are not mixed.</p>
+        <p>The original 15 news categories are merged into seven. Entity extraction is not “find every company”; it finds the entity associated with a specified event type, which is why that type is required at inference.</p>
+
+        <h3>Training configuration</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Setting</th><th>Value</th><th>Setting</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>Base</td><td>Qwen3-0.6B</td><td>Precision</td><td>FP16</td></tr>
+              <tr><td>LoRA</td><td>r=8, α=16, dropout=0.05</td><td>Targets</td><td>q/k/v/o + gate/up/down</td></tr>
+              <tr><td>Optimizer</td><td>AdamW, weight_decay=0.01</td><td>Learning rate</td><td>2e-4, 10% warmup + cosine</td></tr>
+              <tr><td>Microbatch / accumulation</td><td>2 / 4 (effective batch 8)</td><td>Gradient clipping</td><td>max_norm=1.0</td></tr>
+              <tr><td>Epochs</td><td>1 per task</td><td>Sequence length</td><td>128 / 512 / 320 by task</td></tr>
+              <tr><td>Original hardware</td><td>GTX 1650 4GB</td><td>Main dependencies</td><td>torch 2.7.1 · transformers 5.21.0 · PEFT 0.21.2</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>“Trainable on 4GB” is meaningful only together with batch size, sequence length, precision and adapter targets. A memory number without this configuration is as incomplete as an accuracy score without a dataset.</p>
+
+        <h2 id="results">02. Results, with the comparison limits attached</h2>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Task</th><th>Metric</th><th>Base zero-shot</th><th>LoRA</th><th>Evaluation</th><th>Training</th></tr></thead>
@@ -100,10 +144,20 @@
         </ul>
         <p>What the numbers do show is the benefit of task-specific fine-tuning under this repository's evaluation setup. They are not production service-level guarantees.</p>
 
-        <h2 id="memory">02. The first optimization was not quantization</h2>
+        <h2 id="memory">03. LoRA and memory: understand the computation before optimizing it</h2>
         <p>Four-bit QLoRA looked like the obvious choice for a 4GB card. On this Turing GPU, however, the 4-bit operators were unstable and slower in practice. I used regular LoRA and a training loop I could inspect and modify.</p>
-        <p>The most useful change was <strong>computing loss only on answer tokens</strong>.</p>
+        <h3>What LoRA actually freezes</h3>
+        <p>LoRA does not shrink the base model. It freezes the pretrained weights and learns a low-rank update. For a target linear layer:</p>
+        <div class="formula"><code>W′x = W₀x + ΔWx = W₀x + (α/r) · BAx</code></div>
+        <p><code>W₀</code> stays fixed; only <code>A</code> and <code>B</code> are trained. With r=8 and α=16, the scaling factor is 2. Adapters target q/k/v/o in attention and gate/up/down in the MLP. This trains about 5.05M of 601M parameters—0.84%.</p>
+        <p>Gradients and optimizer states are no longer needed for the full base, and three tasks can share one base while storing roughly 20MiB each. Activations, hidden states and vocabulary projections still consume memory, however.</p>
+        <h3>The most useful change: loss only on answer tokens</h3>
         <p>For these focused tasks, generating logits for the entire sequence wastes memory. In this project's configuration, answer-only loss saved approximately 600MB and helped make training fit into 4GB.</p>
+        <p>With batch=2, sequence length 512 and a vocabulary of 151,936, one FP32 logits tensor alone has a theoretical size of:</p>
+        <div class="formula"><code>2 × 512 × 151,936 × 4 bytes = 622,329,856 bytes ≈ 593.5 MiB</code></div>
+        <p>Only a few answer tokens are supervised. The implementation first obtains the Transformer hidden state <code>h</code>, then sends only <code>h[s-1:e-1]</code> for the answer interval <code>[s,e)</code> through <code>lm_head</code>:</p>
+        <div class="formula"><code>L = − (1/N) · Σ<sub>i∈answer</sub> log p(y<sub>i</sub> | x, y<sub>&lt;i</sub>)</code></div>
+        <p>Because token <code>t</code> is predicted from hidden position <code>t-1</code>, this preserves the usual labels objective while avoiding vocabulary projections at unsupervised positions. A numerical equivalence check is included in the repository.</p>
         <div class="metric-grid">
           <div><strong>0.84%</strong><span>Trainable LoRA parameters</span></div>
           <div><strong>1.55GB</strong><span>Measured peak VRAM</span></div>
@@ -112,14 +166,54 @@
         <p>The rest of the budget came from rank-8 LoRA, gradient accumulation, gradient checkpointing and sequence lengths chosen from each dataset's token P99 rather than a default 512.</p>
         <p>The entity dataset had a P99 of only 201 tokens. Using 320 instead of 512 reduced training time by roughly one-third while truncating 27 training examples. The useful question was not “which trick saves memory?” but “which computation is actually necessary?”</p>
 
-        <h2 id="softmax">03. A classifier does not need to write an essay</h2>
+        <h2 id="softmax">04. Restricted softmax: a classifier does not need to write an essay</h2>
         <p>The sentiment answers in the source data appeared in 15 sentence templates. Generating a sentence and then parsing its label adds avoidable formatting noise.</p>
         <p>Sentiment inference therefore reads the probabilities of the label tokens directly. News inference uses restricted softmax with the fixed training answer prefix, scoring all seven complete labels in one batched forward pass instead of generating them token by token.</p>
         <p>Accuracy on the full 884-example news evaluation remained 89.7%. On the original GTX 1650 test setup, mean latency was 580ms, P50 was 518ms and P95 was 991ms.</p>
+        <h3>Scoring a multi-token label</h3>
+        <p>A candidate label <code>y</code> may span several tokens, so the first token is not enough. The implementation reuses the fixed training answer prefix and scores each complete candidate:</p>
+        <div class="formula"><code>S(y) = Σ<sub>t=1…m</sub> log p(y<sub>t</sub> | x, prefix, y<sub>&lt;t</sub>)</code><br><code>P(y | x) = exp(S(y)) / Σ<sub>c∈C</sub> exp(S(c))</code></div>
+        <p>Single-token labels need one forward pass; multi-token candidates are evaluated together in one batch rather than generated independently. For neutral sentiment, <code>P(中性)=P(中)×P(性|中)</code>, followed by normalization against positive and negative.</p>
+        <p>These scores are relative within the candidate set. They do not automatically represent real-world correctness, which is why the next step is coverage–accuracy calibration rather than blindly trusting a high percentage.</p>
         <blockquote><p>When the output space contains seven labels, treat it as seven labels.</p></blockquote>
         <p>The broader lesson is to match the inference path to the task. A classifier needs normalized probabilities, not a short essay about its decision.</p>
 
-        <h2 id="harness">04. A useful response includes a decision about trust</h2>
+        <h2 id="evaluation">05. Beyond one accuracy: separate quality, coverage and cost</h2>
+        <p>A mature evaluation does not hide every question behind one number. This project reports task quality, automatic-adoption coverage and additional computation separately.</p>
+        <h3>Results by task</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Task</th><th>Dimension</th><th>Result</th><th>Context</th></tr></thead>
+            <tbody>
+              <tr><td rowspan="2">Sentiment</td><td>Overall</td><td>76.3% accuracy</td><td>2,020 validation examples</td></tr>
+              <tr><td>Per-class F1</td><td>Positive 0.837 · Negative 0.779 · Neutral 0.597</td><td>Exposes the weak class</td></tr>
+              <tr><td rowspan="2">News</td><td>Classification</td><td>89.7% accuracy</td><td>884 validation examples</td></tr>
+              <tr><td>Restricted-softmax latency</td><td>Mean 580ms · P50 518ms · P95 991ms</td><td>Original GTX 1650, same examples</td></tr>
+              <tr><td rowspan="3">Entity</td><td>Exact / lenient match</td><td>86.1% / 89.2%</td><td>1,464 validation examples</td></tr>
+              <tr><td>Entity-level P / R / F1</td><td>All 0.861</td><td>Recorded separately from exact match</td></tr>
+              <tr><td>Entities outside source</td><td>0 / 1,464</td><td>Only this evaluation, not a universal guarantee</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Lenient matching accepts naming differences such as “Yahoo” versus “Yahoo Inc.” and must not be mixed with exact matching. Zero out-of-source entities in this evaluation also does not mean the model can never hallucinate.</p>
+
+        <h3>Coverage–accuracy: how much is adopted, and how often is it right?</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Task and threshold</th><th>Coverage</th><th>Accuracy in band</th><th>Engineering meaning</th></tr></thead>
+            <tbody>
+              <tr><td>Sentiment conf ≥ 0.90</td><td>37.0%</td><td>94.3%</td><td>Compromise for auto / hint</td></tr>
+              <tr><td>Sentiment conf ≥ 0.95</td><td>21.7%</td><td>95.7%</td><td>Higher precision, much lower coverage</td></tr>
+              <tr><td>News conf ≥ 0.96</td><td>35.4%</td><td>99.0%</td><td>High-confidence automatic adoption</td></tr>
+              <tr><td>News conf &lt; 0.50</td><td>58 examples</td><td>67.2%</td><td>No additional hard rejection rule</td></tr>
+              <tr><td>Entity conf ≥ 0.89</td><td>38.7%</td><td>95.1%</td><td>High-confidence automatic adoption</td></tr>
+              <tr><td>Entity conf &lt; 0.79</td><td>1.4%</td><td>5.0%</td><td>Evidence for low-confidence abstention</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The thresholds were not selected for the prettiest headline. Sentiment coverage falls to about one-fifth when pushing in-band accuracy above 95%. The low-confidence news group is worse but contains only 58 examples, so it does not justify another hard rejection rule. Thresholds represent an operating trade-off, not a decorative score.</p>
+
+        <h2 id="harness">06. Decisions and voting: a useful response includes when not to trust it</h2>
         <p>The adapters sit behind a deterministic harness:</p>
         <pre><code>input → validation → routing → task execution → output checks → decision → JSON / trace</code></pre>
         <p>Every result receives one of three decisions:</p>
@@ -130,12 +224,38 @@
         </ul>
         <p>Entity extraction requires an event type because that type is part of the training instruction. Omitting it would create out-of-distribution input.</p>
         <p>Low-confidence entity predictions can trigger three additional samples and a vote. Including the initial greedy generation, a triggered request performs four generations. In one 200-example experiment, exact match improved from 89.0% to 91.0%. Vote agreement has not been independently calibrated, however, so a voted result can still receive only <code>hint</code>.</p>
+        <h3>Voting gains must be read together with generation cost</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Trigger</th><th>Triggered</th><th>Accuracy</th><th>Estimated generations / request</th></tr></thead>
+            <tbody>
+              <tr><td>No voting</td><td>—</td><td>89.0%</td><td>1.00×</td></tr>
+              <tr><td>0.85</td><td>8%</td><td>89.5%</td><td>1.24×</td></tr>
+              <tr><td><strong>0.88</strong></td><td><strong>33%</strong></td><td><strong>91.0%</strong></td><td><strong>1.99×</strong></td></tr>
+              <tr><td>0.89</td><td>52%</td><td>91.0%</td><td>2.56×</td></tr>
+              <tr><td>0.92</td><td>100%</td><td>91.0%</td><td>4.00×</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>One trigger means the initial greedy generation plus three samples—four in total. Estimated average generations are <code>1 + 3 × trigger rate</code>. At 0.88, this 200-example experiment already reaches 91.0%, so there is no reason to make every request pay four times the generation cost.</p>
+        <p>This is one experiment, not a law across datasets. Voting recovered five examples and damaged one. Because vote agreement has not been independently calibrated, even a unanimous vote cannot promote a result to <code>auto</code>.</p>
         <figure class="article-figure">
           <img src="../assets/fincuge-webui-emotion.png" alt="The FinCUGE-Tiny local workbench returning a positive sentiment result with class probabilities" width="1100" height="700" loading="lazy">
           <figcaption>A real inference screenshot from the local workbench: the answer, class probabilities and confidence decision are shown together. Interface labels are in Chinese.</figcaption>
         </figure>
 
-        <h2 id="failures">05. The failed ideas stayed in the repository</h2>
+        <h2 id="errors">07. Error analysis: where does the score actually break?</h2>
+        <p>Aggregate accuracy says how many examples failed, not what to fix next. Each task therefore keeps a distinct error profile.</p>
+        <h3>Sentiment: neutral is the main weakness</h3>
+        <p>Per-class F1 is 0.837 for positive, 0.779 for negative and 0.597 for neutral. In the project error analysis, about 9.6% of cases contain the same text with different labels. Part of the difficulty therefore comes from annotation boundaries, not simply from insufficient model capacity.</p>
+        <p>The next step is to separate genuinely ambiguous model predictions from inconsistent gold labels. A second training epoch already showed declining validation performance while training loss continued to fall.</p>
+        <h3>Entities: most errors select the wrong company rather than inventing one</h3>
+        <p>Among 203 entity errors, about 78% selected the wrong company when several names appeared, while about 22% involved span or naming differences. Event–entity relation understanding and multi-entity disambiguation are therefore more promising than further tightening the source-text rule.</p>
+        <p>Dictionary reranking dropped exact match from 86.1% to 71.7% / 72.1% for a concrete reason: dictionary coverage was only 74%, so forced replacement corrupted previously correct answers. Error analysis directly rejected the intuitive “just add a dictionary” fix.</p>
+        <h3>News: seven-class accuracy does not solve the original fifteen-class problem</h3>
+        <p>Merging long-tail categories reduces fine-grained difficulty. The current result demonstrates performance on the merged task only. Answering the original benchmark question requires retraining and evaluating on all fifteen categories, not attaching a caveat to 89.7% and continuing the comparison.</p>
+
+        <h2 id="failures">08. The failed ideas stayed in the repository</h2>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Experiment</th><th>Result</th></tr></thead>
@@ -151,7 +271,23 @@
         <p>One apparent 5–10-point model regression turned out to be inconsistent prompt construction between training and evaluation. The fix was a single shared prompt builder, not more training.</p>
         <p>These negative results define the boundary of the method. They also prevent the same plausible intuition from costing another afternoon.</p>
 
-        <h2 id="quickstart">06. Try the released adapters without training</h2>
+        <h2 id="comparison">09. Why “beats GPT-4o” is not the headline</h2>
+        <p>Golden Touchstone publishes numbers that can be placed beside these results, but placing numbers in one table does not make the comparison valid. At least four conditions differ:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Dimension</th><th>This project</th><th>Public report</th><th>Why it matters</th></tr></thead>
+            <tbody>
+              <tr><td>Split</td><td>Validation: 2,020 / 884 / 1,464</td><td>Test: 2,020 / 884 / 1,782</td><td>Different examples</td></tr>
+              <tr><td>News categories</td><td>Merged 7-class task</td><td>Original 15 classes</td><td>Different difficulty</td></tr>
+              <tr><td>Training mode</td><td>Task-specific LoRA</td><td>Mostly zero-shot public models</td><td>Different usage regimes</td></tr>
+              <tr><td>Prompt and scoring</td><td>Fixed templates and project scorers</td><td>Original per-model configuration</td><td>Different output protocols</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The sentiment headline 76.3% is also Accuracy, while the public comparison uses Weighted-F1. Similar-looking numbers still represent different metrics. The full comparison figures remain in the project README as a rough reference point, not a victory claim.</p>
+        <p>A rigorous comparison would use one test split, one category set, one prompt and one scoring protocol for the zero-shot base, LoRA and external models. Until then, a restrained headline carries more information than a spectacular one.</p>
+
+        <h2 id="quickstart">10. Reproduction checklist: from artifact layout to training commands</h2>
         <p>For the primary GPU path, use Python 3.11, CUDA-compatible PyTorch and an NVIDIA GPU with at least 4GB VRAM:</p>
         <pre><code>git clone https://github.com/zhangyh066/fincuge-tiny.git
 cd fincuge-tiny
@@ -172,14 +308,79 @@ $env:QWEN_MODEL="D:\models\Qwen3-0.6B"</code></pre>
 # CPU: python webui.py --device cpu</code></pre>
         <p>Open <code>http://127.0.0.1:7860</code> for interactive inference and CSV/XLSX batch processing.</p>
 
-        <h2 id="limitations">07. Remaining limitations</h2>
+        <h3>Artifacts and verification</h3>
+        <p>Each release task contains one roughly 20MiB safetensors file and one configuration. The downloader creates this standard layout and verifies the published SHA-256 for every file. Valid cached files are reused.</p>
+        <pre><code>weights/
+├── emotion/
+│   ├── adapter_config.json
+│   └── adapter_model.safetensors
+├── newscat/
+│   ├── adapter_config.json
+│   └── adapter_model.safetensors
+└── entity/
+    ├── adapter_config.json
+    └── adapter_model.safetensors</code></pre>
+        <p>An existing local base model does not require the Hugging Face website: point <code>QWEN_MODEL</code> at its directory. Inference traces default to the project <code>logs/</code> directory and store an input hash rather than the raw text.</p>
+
+        <h3>Train all three tasks from scratch</h3>
+        <p>You do not need this section merely to use the models. To reproduce training, run the following with the included data:</p>
+        <pre><code># Sentiment
+python train_sft.py --data_path data/fincuge/emotion_train.json --num_samples 16157 \
+  --seq_len 128 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-emotion
+python eval_verbalizer.py --limit 0 --adapter out/adapter-emotion --batch 4</code></pre>
+        <pre><code># News
+python prepare_newscat7.py
+python train_sft.py --data_path data/fincuge/newscat7_train.json --num_samples 7071 \
+  --seq_len 512 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-newscat
+python eval_newscat_softmax.py --output logs/eval_newscat_softmax_full.json</code></pre>
+        <pre><code># Entity extraction
+python train_sft.py --data_path data/fincuge/entity_train.json --num_samples 11752 \
+  --seq_len 320 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-entity --val_metric entity --val_limit 200
+python eval_entity.py --adapter out/adapter-entity</code></pre>
+        <p><code>--resume</code> restores LoRA weights but not AdamW moments. It is a warm start, not a bit-for-bit continuation of optimizer state; the training source states this explicitly.</p>
+
+        <h3>Validate the deliverable</h3>
+        <pre><code>python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -q</code></pre>
+        <p>The current non-model regression suite contains <strong>31 tests</strong> covering routing, validation, voting, batch jobs, restricted softmax, download verification and trace privacy. Release checks also exercised all three CLI tasks, the CPU path and a real WebUI HTTP call. These functional checks do not replace the original GTX 1650 performance measurements.</p>
+
+        <h2 id="limitations">11. Limitations, threats to validity and next steps</h2>
         <ul>
-          <li>Neutral sentiment is still difficult; its reported per-class F1 is 0.597.</li>
-          <li>Entity evaluation currently uses 1,464 validation examples; the official 1,782-example test split remains to be evaluated.</li>
-          <li>In the entity error analysis, 78% of errors selected the wrong company when multiple company names appeared.</li>
-          <li>Confidence thresholds must be recalibrated after changing the model, data or confidence algorithm.</li>
-          <li>This is a research reproduction project, not an investment adviser or production compliance service.</li>
+          <li><strong>Task weaknesses:</strong> neutral sentiment F1 is 0.597, and 78% of entity errors select the wrong company in multi-company contexts.</li>
+          <li><strong>Test coverage:</strong> entity evaluation still needs the official 1,782-example test split; news needs retraining on the original 15 classes.</li>
+          <li><strong>Statistical validity:</strong> training was not repeated across seeds, voting thresholds come from one 200-example experiment, and small gains such as 1.1pp should not be treated as stable significant advantages.</li>
+          <li><strong>Hardware validity:</strong> performance comes from one GTX 1650 and specific software versions; it does not transfer automatically to other GPUs, CPUs or batch environments.</li>
+          <li><strong>Confidence validity:</strong> candidate-set softmax and vote agreement are not real-world probabilities. Recalibrate after changing the model, data or algorithm.</li>
+          <li><strong>Usage boundaries:</strong> this is a research reproduction project, not an investment adviser or production compliance service. Code, base model and third-party data retain their own licenses.</li>
         </ul>
+        <h3>Priorities for the next experiment</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Priority</th><th>Work</th><th>Question it answers</th></tr></thead>
+            <tbody>
+              <tr><td>P0</td><td>Add the official entity test and original 15-class news evaluation</td><td>Do results hold on the original tasks?</td></tr>
+              <tr><td>P0</td><td>Repeat training across seeds with confidence intervals</td><td>Are small gains stable rather than random variation?</td></tr>
+              <tr><td>P1</td><td>Stratify multi-entity and neutral errors</td><td>Is the bottleneck noise, relation understanding or thresholds?</td></tr>
+              <tr><td>P1</td><td>Collect real bad cases and recalibrate by stratum</td><td>When should real-world outputs be hinted or rejected?</td></tr>
+              <tr><td>P2</td><td>Classification microbatching and more hardware baselines</td><td>How much throughput improves without changing predictions?</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>These limits remain visible because knowing where a model fails is as important as knowing where it works. The next iteration should resolve validity questions before adding more features.</p>
+
+        <h2 id="references">12. References and further reading</h2>
+        <p>These sources provide method background and comparison context. Experimental numbers in this article come from FinCUGE-Tiny, not from the papers below.</p>
+        <ol class="reference-list">
+          <li><strong>Hu et al., 2021.</strong> <a href="https://arxiv.org/abs/2106.09685" target="_blank" rel="noopener noreferrer">LoRA: Low-Rank Adaptation of Large Language Models</a>. The original low-rank update behind <code>W₀ + (α/r)BA</code>, frozen base weights and adapter deployment.</li>
+          <li><strong>Yang et al., 2025.</strong> <a href="https://arxiv.org/abs/2505.09388" target="_blank" rel="noopener noreferrer">Qwen3 Technical Report</a>. Background on the base model family, parameter scales, thinking modes and open licensing.</li>
+          <li><strong>Lu et al., 2023.</strong> <a href="https://arxiv.org/abs/2302.09432" target="_blank" rel="noopener noreferrer">BBT-Fin: Comprehensive Construction of Chinese Financial Domain Pre-trained Language Model, Corpus and Benchmark</a>. The Chinese financial corpus and evaluation background.</li>
+          <li><strong>Wu et al., 2025.</strong> <a href="https://aclanthology.org/2025.findings-emnlp.1227/" target="_blank" rel="noopener noreferrer">Golden Touchstone: A Comprehensive Bilingual Benchmark for Evaluating Financial Large Language Models</a>. Public financial-model comparisons and why split, category and training-mode differences matter.</li>
+          <li><strong>Hugging Face PEFT.</strong> <a href="https://github.com/huggingface/peft/blob/main/docs/source/quicktour.md" target="_blank" rel="noopener noreferrer">PEFT Quick Tour</a>. How target modules become LoRA layers and how standard adapter artifacts are consumed.</li>
+          <li><strong>Primary project material.</strong> <a href="https://github.com/zhangyh066/fincuge-tiny" target="_blank" rel="noopener noreferrer">FinCUGE-Tiny on GitHub</a>: training source, data conversion, evaluation scripts, negative results, checksums and 31 regression tests.</li>
+        </ol>
 
         <section class="article-end">
           <h2>The most useful feedback is a bad case</h2>

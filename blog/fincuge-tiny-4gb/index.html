@@ -16,7 +16,7 @@
   <link rel="alternate" hreflang="en" href="en.html">
   <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../styles.css?v=journal-5">
-  <link rel="stylesheet" href="../blog.css?v=1">
+  <link rel="stylesheet" href="../blog.css?v=2">
   <script>document.documentElement.classList.add('js');</script>
   <script src="../blog.js?v=3" defer></script>
 </head>
@@ -42,7 +42,7 @@
       <div class="article-kicker">FIELD NOTE 001 · SMALL MODELS · REPRODUCTION</div>
       <h1>别先换显卡：<br>我用 GTX 1650 4GB 微调了一个中文金融小模型</h1>
       <p class="article-subtitle">不是挑战“谁击败谁”，而是验证一个更实际的问题：数据不出本机、只有一张消费级显卡，能不能把几个中文金融窄任务做到可用？</p>
-      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 12 分钟</span></div>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 25 分钟 · 技术报告版</span></div>
       <div class="article-links">
         <a class="underlined-link" href="https://github.com/zhangyh066/fincuge-tiny" target="_blank" rel="noopener noreferrer">项目代码 ↗</a>
         <a class="underlined-link" href="https://github.com/zhangyh066/fincuge-tiny/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">模型权重 ↗</a>
@@ -54,13 +54,18 @@
       <aside class="article-toc" aria-label="文章目录">
         <span>IN THIS NOTE</span>
         <ol>
+          <li><a href="#setup">实验设计</a></li>
           <li><a href="#results">结果与边界</a></li>
-          <li><a href="#memory">先别急着量化</a></li>
-          <li><a href="#softmax">分类不必生成</a></li>
-          <li><a href="#harness">知道何时别信</a></li>
+          <li><a href="#memory">LoRA 与显存</a></li>
+          <li><a href="#softmax">受限 Softmax</a></li>
+          <li><a href="#evaluation">分层评测</a></li>
+          <li><a href="#harness">判定与投票</a></li>
+          <li><a href="#errors">错误分析</a></li>
           <li><a href="#failures">失败的方案</a></li>
-          <li><a href="#quickstart">直接跑起来</a></li>
-          <li><a href="#limitations">还没解决什么</a></li>
+          <li><a href="#comparison">对比有效性</a></li>
+          <li><a href="#quickstart">复现清单</a></li>
+          <li><a href="#limitations">局限与下一步</a></li>
+          <li><a href="#references">参考资料</a></li>
         </ol>
       </aside>
 
@@ -68,7 +73,7 @@
         <details class="mobile-toc">
           <summary>展开文章目录</summary>
           <ol>
-            <li><a href="#results">结果与边界</a></li><li><a href="#memory">先别急着量化</a></li><li><a href="#softmax">分类不必生成</a></li><li><a href="#harness">知道何时别信</a></li><li><a href="#failures">失败的方案</a></li><li><a href="#quickstart">直接跑起来</a></li><li><a href="#limitations">还没解决什么</a></li>
+            <li><a href="#setup">实验设计</a></li><li><a href="#results">结果与边界</a></li><li><a href="#memory">LoRA 与显存</a></li><li><a href="#softmax">受限 Softmax</a></li><li><a href="#evaluation">分层评测</a></li><li><a href="#harness">判定与投票</a></li><li><a href="#errors">错误分析</a></li><li><a href="#failures">失败的方案</a></li><li><a href="#comparison">对比有效性</a></li><li><a href="#quickstart">复现清单</a></li><li><a href="#limitations">局限与下一步</a></li><li><a href="#references">参考资料</a></li>
           </ol>
         </details>
 
@@ -80,7 +85,46 @@
           <p>三个 adapter 直接通过 GitHub Release 下载。仓库里的 <code>download_weights.py</code> 会自动整理成 PEFT 目录并核对 SHA-256；只有 Qwen3 基座模型需要另外下载，也可以用 <code>QWEN_MODEL</code> 指向已有的本地模型。</p>
         </aside>
 
-        <h2 id="results">01. 结果先放在这里，边界也放在一起</h2>
+        <h2 id="setup">01. 实验设计：先固定问题、数据和比较口径</h2>
+        <p>这项实验拆成三个问题，而不是笼统地问“小模型强不强”：</p>
+        <ol>
+          <li><strong>资源问题</strong>：单张 4GB 消费级显卡能否完成三个任务的训练与推理？</li>
+          <li><strong>效果问题</strong>：同一数据、同一判分代码下，LoRA 相比同一个零样本基座提升多少？</li>
+          <li><strong>工程问题</strong>：能否把输出约束、置信度和拒答做成可观察的推理路径，而不只是一个模型文件？</li>
+        </ol>
+        <p>这种问法参考了正式技术报告的基本习惯：先固定研究问题，再决定指标。准确率回答第二个问题，显存和耗时回答第一个，schema 校验、分层置信度与延迟回答第三个。</p>
+
+        <h3>数据与任务</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>任务</th><th>训练集</th><th>最终评估集</th><th>指令数</th><th>主要指标</th></tr></thead>
+            <tbody>
+              <tr><td>情绪三分类</td><td>16,157</td><td>2,020</td><td>9</td><td>Accuracy、分类 F1</td></tr>
+              <tr><td>新闻七分类</td><td>7,071</td><td>884</td><td>1</td><td>Accuracy、延迟</td></tr>
+              <tr><td>事件主体抽取</td><td>11,752</td><td>1,464</td><td>121</td><td>严格 / 宽松匹配、P-R-F1、原文约束</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>数据来自 FinCUGE 的指令化版本，转换脚本与数据都随仓库提供。最终指标来自上表的独立评估文件；训练循环还会从训练数据中切出 10% 做过程验证，用于观察过拟合和选择 checkpoint，这两部分不混用。</p>
+        <p>新闻原始 15 类被合并为公司、新冠、经济、行业、大盘、政策、其它七类。实体任务不是“找出所有公司名”，而是“在指定事件类型下找相关主体”，因此调用时必须提供事件类型。</p>
+
+        <h3>训练配置</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>配置项</th><th>设置</th><th>配置项</th><th>设置</th></tr></thead>
+            <tbody>
+              <tr><td>基座</td><td>Qwen3-0.6B</td><td>精度</td><td>FP16</td></tr>
+              <tr><td>LoRA</td><td>r=8，α=16，dropout=0.05</td><td>目标模块</td><td>q/k/v/o + gate/up/down</td></tr>
+              <tr><td>优化器</td><td>AdamW，weight_decay=0.01</td><td>学习率</td><td>2e-4，10% warmup + cosine</td></tr>
+              <tr><td>微批 / 累积</td><td>2 / 4（有效 batch 8）</td><td>梯度裁剪</td><td>max_norm=1.0</td></tr>
+              <tr><td>训练轮数</td><td>每任务 1 epoch</td><td>序列长度</td><td>情绪 128 / 新闻 512 / 实体 320</td></tr>
+              <tr><td>原训练硬件</td><td>GTX 1650 4GB</td><td>主要依赖</td><td>torch 2.7.1 · transformers 5.21.0 · PEFT 0.21.2</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>这里保留完整配置，是因为“4GB 能训练”必须和 batch、序列长度、精度、LoRA 目标模块一起理解。只报一个显存数字，就像只报模型准确率而不给数据集一样，信息并不完整。</p>
+
+        <h2 id="results">02. 结果先放在这里，边界也放在一起</h2>
         <div class="table-wrap">
           <table>
             <thead><tr><th>任务</th><th>指标</th><th>基座零样本</th><th>微调后</th><th>评估集</th><th>训练时间</th></tr></thead>
@@ -102,10 +146,20 @@
         </ul>
         <p>这些数字说明的是：<strong>在这批数据、这套评测和这些窄任务上，任务特定微调带来了明确收益。</strong>它们不是生产环境的可用性保证。</p>
 
-        <h2 id="memory">02. 第一件事：省显存，不是先上量化</h2>
+        <h2 id="memory">03. LoRA 与显存：先理解计算，再决定优化</h2>
         <p>很多人看到 4GB，第一反应是 4bit。实际实验中，QLoRA 的 4bit 算子在这张 Turing 显卡上并不稳定，而且更慢，所以最后选择了普通 LoRA 加手写训练循环。</p>
-        <p>最有效的改动是：<strong>只对答案 token 计算 loss。</strong></p>
+        <h3>LoRA 到底冻结了什么</h3>
+        <p>LoRA 论文的核心不是“把模型变小”，而是冻结预训练权重，只学习低秩增量。对一个目标线性层，可以把前向写成：</p>
+        <div class="formula"><code>W′x = W₀x + ΔWx = W₀x + (α/r) · BAx</code></div>
+        <p>其中 <code>W₀</code> 不更新，<code>A</code> 和 <code>B</code> 才是训练对象。本项目 r=8、α=16，因此缩放系数 α/r=2。适配器挂在注意力的 q/k/v/o 和 MLP 的 gate/up/down 七类模块上，最终只训练约 5.05M / 601M 参数，即 0.84%。</p>
+        <p>这带来两个直接收益：不必为整个基座保存梯度和优化器状态；三个任务只需共享一份基座，再各保存约 20MiB 的 adapter。它并不意味着所有显存都消失——输入激活、隐状态和词表投影仍然存在。</p>
+        <h3>最有效的改动：只对答案 token 计算 loss</h3>
         <p>分类任务不需要让模型生成整段输入。这个改动让 <code>lm_head</code> 不再为整段序列产生输出，在项目配置下省了约 600MB，也是 4GB 卡能跑起来的关键之一。</p>
+        <p>以新闻训练配置的 batch=2、序列长度 512、词表 151,936 为例，仅一份 FP32 logits 的理论大小就是：</p>
+        <div class="formula"><code>2 × 512 × 151,936 × 4 bytes = 622,329,856 bytes ≈ 593.5 MiB</code></div>
+        <p>而分类标签真正被监督的只有少数答案 token。代码先取得 Transformer 隐状态 <code>h</code>，再只把答案位置 <code>[s,e)</code> 对应的 <code>h[s-1:e-1]</code> 送进 <code>lm_head</code>：</p>
+        <div class="formula"><code>L = − (1/N) · Σ<sub>i∈answer</sub> log p(y<sub>i</sub> | x, y<sub>&lt;i</sub>)</code></div>
+        <p>自回归预测第 <code>t</code> 个 token 使用第 <code>t-1</code> 个位置的隐状态，因此这与常规 labels 路径的监督目标一致，只是不计算无监督位置的词表 logits。仓库还保留了数值等价检查脚本，而不是把“省显存”建立在改变训练目标之上。</p>
         <div class="metric-grid">
           <div><strong>0.84%</strong><span>LoRA 可训练参数比例</span></div>
           <div><strong>1.55GB</strong><span>实测训练峰值显存</span></div>
@@ -114,14 +168,54 @@
         <p>其余预算来自 LoRA rank 8、梯度累积、梯度检查点，以及按各数据集 token P99 选择序列长度，而不是统一写 512。</p>
         <p>实体任务 P99 只有 201 token，最终使用 320。相比 512，这一设置少约三分之一训练时间，只截断 27 条训练样本。省显存不是某个神奇开关，而是逐项确认：哪部分计算真的有必要？</p>
 
-        <h2 id="softmax">03. 第二件事：分类任务不一定需要“生成答案”</h2>
+        <h2 id="softmax">04. 受限 Softmax：分类任务不一定需要“生成答案”</h2>
         <p>情绪答案在原始数据中有 15 种句式。让模型生成一句话，再解析它到底说“积极”还是“中性”，会引入不必要的格式噪声。</p>
         <p>所以情绪任务改成读取标签 token 的概率，新闻任务也改成带固定训练答案前缀的受限 Softmax。新闻七分类现在通过一次批量前向得到七个完整标签的概率，不再逐 token 生成。</p>
         <p>全量 884 条上的准确率仍为 89.7%；在原 GTX 1650 测试中，平均耗时 580ms，P50 为 518ms，P95 为 991ms。</p>
+        <h3>多 token 标签怎样算概率</h3>
+        <p>如果候选标签 <code>y</code> 被分成多个 token，不能只看第一个 token。当前实现沿用训练时的固定答案前缀，把每个候选标签拼成完整序列，并计算：</p>
+        <div class="formula"><code>S(y) = Σ<sub>t=1…m</sub> log p(y<sub>t</sub> | x, prefix, y<sub>&lt;t</sub>)</code><br><code>P(y | x) = exp(S(y)) / Σ<sub>c∈C</sub> exp(S(c))</code></div>
+        <p>单 token 标签可以一次前向直接取候选 logits；多 token 标签则在一个 batch 内完成，不再逐条生成。情绪任务里的“中性”还拆成两个条件概率：<code>P(中性)=P(中)×P(性|中)</code>，最后再与积极、消极归一化。</p>
+        <p>这套概率只表示候选集合内的相对分数，不自动等于现实世界的正确率。所以才需要下一节的覆盖率—准确率标定，而不是看到 90% 就直接放行。</p>
         <blockquote><p>输出空间只有七类时，不必把问题伪装成开放式写作。</p></blockquote>
         <p>这里重要的不是“Softmax 很高级”，而是让推理方式匹配任务结构。分类器要的是七个归一化概率，不是七篇小作文。</p>
 
-        <h2 id="harness">04. 第三件事：答案之外，还要知道什么时候不该信</h2>
+        <h2 id="evaluation">05. 不只看一个 Accuracy：把质量、覆盖率和成本拆开</h2>
+        <p>成熟评测不会用一个数字覆盖所有问题。这个项目把任务质量、自动放行比例和额外计算成本分开报告。</p>
+        <h3>分任务结果</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>任务</th><th>维度</th><th>结果</th><th>口径</th></tr></thead>
+            <tbody>
+              <tr><td rowspan="2">情绪</td><td>总体 / 分类表现</td><td>Accuracy 76.3%</td><td>2,020 条 validation</td></tr>
+              <tr><td>三类 F1</td><td>积极 0.837 · 消极 0.779 · 中性 0.597</td><td>用于暴露类别不均衡下的短板</td></tr>
+              <tr><td rowspan="2">新闻</td><td>分类 / 延迟</td><td>Accuracy 89.7%</td><td>884 条 validation</td></tr>
+              <tr><td>受限 Softmax 延迟</td><td>均值 580ms · P50 518ms · P95 991ms</td><td>原 GTX 1650，同一批样本</td></tr>
+              <tr><td rowspan="3">实体</td><td>严格 / 宽松匹配</td><td>86.1% / 89.2%</td><td>1,464 条 validation</td></tr>
+              <tr><td>实体级 P / R / F1</td><td>均为 0.861</td><td>与严格匹配口径分别记录</td></tr>
+              <tr><td>原文外主体</td><td>0 / 1,464</td><td>只说明这批评估没有发现编造主体</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>“宽松匹配”允许“雅虎”对“雅虎公司”这类名称差异，因此不能和严格匹配混为一谈。“原文外主体为 0”也不等于模型永远不会幻觉，只说明该约束在这批数据上成立。</p>
+
+        <h3>覆盖率—准确率：自动采用多少，又答对多少</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>任务与阈值</th><th>覆盖率</th><th>该档准确率</th><th>工程含义</th></tr></thead>
+            <tbody>
+              <tr><td>情绪 conf ≥ 0.90</td><td>37.0%</td><td>94.3%</td><td>作为 auto / hint 折中</td></tr>
+              <tr><td>情绪 conf ≥ 0.95</td><td>21.7%</td><td>95.7%</td><td>更准，但自动覆盖明显下降</td></tr>
+              <tr><td>新闻 conf ≥ 0.96</td><td>35.4%</td><td>99.0%</td><td>高置信样本可自动采用</td></tr>
+              <tr><td>新闻 conf &lt; 0.50</td><td>58 条</td><td>67.2%</td><td>不设低置信硬拒答线，保留提示</td></tr>
+              <tr><td>实体 conf ≥ 0.89</td><td>38.7%</td><td>95.1%</td><td>高置信自动采用</td></tr>
+              <tr><td>实体 conf &lt; 0.79</td><td>1.4%</td><td>5.0%</td><td>低置信拒答有明确依据</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>这里没有选择“看起来最漂亮”的阈值。例如情绪若追求 95% 以上的该档准确率，覆盖率会降到约五分之一；新闻低置信组虽然更差，但只有 58 条，因此没有贸然增加一条新的硬拒答规则。阈值服务的是业务取舍，不是装饰模型输出。</p>
+
+        <h2 id="harness">06. 判定与投票：答案之外，还要知道什么时候不该信</h2>
         <p>三个适配器外面还有一层 harness：</p>
         <pre><code>输入 → 参数检查 → 任务路由 → 技能执行 → 输出校验 → 三档判定 → JSON / trace</code></pre>
         <figure class="article-figure">
@@ -136,12 +230,38 @@
         </ul>
         <p>实体任务必须提供事件类型，因为训练指令里包含事件类型；不给它，就是把分布外输入塞给模型。</p>
         <p>低置信实体结果还会额外采样三次投票。一次触发总共进行四次生成，包括最开始的贪婪生成。200 条抽样实验中，严格匹配从 89.0% 提高到 91.0%，但投票一致度没有独立标定，所以投票后最高也只给 <code>hint</code>，不伪装成确定答案。</p>
+        <h3>投票收益必须和生成成本一起看</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>触发阈值</th><th>触发比例</th><th>准确率</th><th>估算平均生成次数</th></tr></thead>
+            <tbody>
+              <tr><td>不投票</td><td>—</td><td>89.0%</td><td>1.00×</td></tr>
+              <tr><td>0.85</td><td>8%</td><td>89.5%</td><td>1.24×</td></tr>
+              <tr><td><strong>0.88</strong></td><td><strong>33%</strong></td><td><strong>91.0%</strong></td><td><strong>1.99×</strong></td></tr>
+              <tr><td>0.89</td><td>52%</td><td>91.0%</td><td>2.56×</td></tr>
+              <tr><td>0.92</td><td>100%</td><td>91.0%</td><td>4.00×</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>一次触发的成本是初始贪婪生成加三次采样，即四次；平均生成次数可按 <code>1 + 3 × 触发比例</code> 估算。0.88 在这 200 条样本上已经达到同样的 91.0%，因此没必要让所有请求都付四倍生成成本。</p>
+        <p>但这只是单次 200 条实验，不是跨数据集的稳定定律。投票期间救回 5 条、也坑掉 1 条；投票一致度尚未独立标定，因此即使三票一致，也不会直接升级为 <code>auto</code>。</p>
         <figure class="article-figure">
           <img src="../assets/fincuge-webui-emotion.png" alt="FinCUGE-Tiny 本地 WebUI 对一条业绩增长新闻给出积极分类和三类概率" width="1100" height="700" loading="lazy">
           <figcaption>本地 WebUI 的真实推理截图：结果、概率与“有把握”判定一起呈现。</figcaption>
         </figure>
 
-        <h2 id="failures">05. 失败的方案也留下来了</h2>
+        <h2 id="errors">07. 错误分析：分数下降到底发生在哪里</h2>
+        <p>总体准确率只能告诉你“错了多少”，不能告诉你下一步该修什么。因此三个任务分别保留了错误画像。</p>
+        <h3>情绪：中性类是主要短板</h3>
+        <p>积极、消极、中性三类 F1 分别为 0.837、0.779、0.597。中性明显落后。项目错误分析中，同一段文本被标注为不同标签的情况约占 9.6%，说明其中一部分难度来自标注边界，而不是简单换一个更大的模型就能解决。</p>
+        <p>因此下一步不是先加训练轮数，而是拆分“模型确实犹豫”和“金标本身不一致”的样本，分别检查。第二轮训练已经出现验证集下降、训练 loss 继续下降的过拟合信号。</p>
+        <h3>实体：多数错误不是编造，而是选错对象</h3>
+        <p>203 条实体错例中，约 78% 是原文存在多个公司名时选择了错误对象，约 22% 是边界或名称差异，例如多一个字、少一个字。这意味着主要改进方向应是事件—主体关系理解和多实体消歧，而不是继续加强“实体必须出现在原文”这一规则。</p>
+        <p>词典重排之所以把分数从 86.1% 拉到 71.7% / 72.1%，原因也很具体：词典覆盖只有 74%，强行替换会把原本正确的答案改错。错误分析直接否决了“再补一个词典就会更好”的直觉。</p>
+        <h3>新闻：高准确率不代表原 15 类问题已解决</h3>
+        <p>新闻七分类将长尾类别合并，降低了细粒度区分难度。当前结果能证明合并后任务上的效果，却不能证明模型在原 15 类上同样可靠。要回答原问题，必须恢复原始类别重新训练和评估，而不是给现有 89.7% 加一个脚注后继续横比。</p>
+
+        <h2 id="failures">08. 失败的方案也留下来了</h2>
         <p>这个项目里有不少“看起来应该有效，实测却不行”的方向：</p>
         <div class="table-wrap">
           <table>
@@ -158,7 +278,23 @@
         <p>还有一次评估分数低了 5～10 个点，根因不是模型，而是训练和评估的提示词拼装不一致。最后把提示词函数抽成唯一真源。</p>
         <p>这些失败比“又加了一个功能”更值得记录：它们划出了方法有效的边界，也防止下一次被同一种直觉再骗一次。</p>
 
-        <h2 id="quickstart">06. 不用训练，先跑已发布权重</h2>
+        <h2 id="comparison">09. 为什么不把“击败 GPT-4o”写进标题</h2>
+        <p>Golden Touchstone 的公开结果里，确实有能和本实验放在一张表里的数字。但“放在一张表里”不等于“比较成立”。至少存在四组差异：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>维度</th><th>本项目</th><th>公开报告</th><th>影响</th></tr></thead>
+            <tbody>
+              <tr><td>数据切片</td><td>validation：2,020 / 884 / 1,464</td><td>test：2,020 / 884 / 1,782</td><td>样本并不相同</td></tr>
+              <tr><td>新闻类别</td><td>合并后 7 类</td><td>原始 15 类</td><td>任务难度不同</td></tr>
+              <tr><td>训练方式</td><td>任务特定 LoRA 微调</td><td>公开模型多为零样本</td><td>比较的是不同使用方式</td></tr>
+              <tr><td>提示与判分</td><td>固定模板与项目判分代码</td><td>各模型由原报告配置</td><td>输出协议并不完全一致</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>此外，情绪主结果 76.3% 是 Accuracy，公开对照使用的 Weighted-F1 是另一指标；即使数字接近，也不能直接混用。完整对照图仍保留在项目 README，作为“与公开结果处于什么量级”的参考，而不是胜负声明。</p>
+        <p>如果要严肃地做模型比较，下一步应该固定同一 test、同一类别集合、同一提示和判分协议，再比较零样本基座、LoRA 和外部模型。缺少这些条件时，克制标题比吸睛标题更有信息量。</p>
+
+        <h2 id="quickstart">10. 复现清单：从权重大小到训练命令</h2>
         <p>准备 Python 3.11、CUDA 版 PyTorch 和 4GB 以上 NVIDIA 显卡：</p>
         <pre><code>git clone https://github.com/zhangyh066/fincuge-tiny.git
 cd fincuge-tiny
@@ -179,15 +315,79 @@ $env:QWEN_MODEL="D:\models\Qwen3-0.6B"</code></pre>
 # CPU：python webui.py --device cpu</code></pre>
         <p>打开 <code>http://127.0.0.1:7860</code>，可以测试三个任务，也可以上传 CSV/XLSX 批量处理。</p>
 
-        <h2 id="limitations">07. 还没解决的问题</h2>
+        <h3>发布产物与校验</h3>
+        <p>Release 中每个任务包含一个约 20MiB 的 safetensors 和一份配置。下载器将它们整理为下面的标准布局，并逐文件核对发布时的 SHA-256；已存在且校验一致的文件会直接复用。</p>
+        <pre><code>weights/
+├── emotion/
+│   ├── adapter_config.json
+│   └── adapter_model.safetensors
+├── newscat/
+│   ├── adapter_config.json
+│   └── adapter_model.safetensors
+└── entity/
+    ├── adapter_config.json
+    └── adapter_model.safetensors</code></pre>
+        <p>如果已有本地基座，不需要访问 Hugging Face 页面：<code>QWEN_MODEL</code> 可以直接指向本地目录。推理日志默认写入项目的 <code>logs/</code>，保留输入哈希而不是原始正文。</p>
+
+        <h3>从零训练三个任务</h3>
+        <p>只想使用模型，不需要执行这一节。要复现训练过程，可以使用仓库自带数据依次运行：</p>
+        <pre><code># 情绪三分类
+python train_sft.py --data_path data/fincuge/emotion_train.json --num_samples 16157 \
+  --seq_len 128 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-emotion
+python eval_verbalizer.py --limit 0 --adapter out/adapter-emotion --batch 4</code></pre>
+        <pre><code># 新闻七分类
+python prepare_newscat7.py
+python train_sft.py --data_path data/fincuge/newscat7_train.json --num_samples 7071 \
+  --seq_len 512 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-newscat
+python eval_newscat_softmax.py --output logs/eval_newscat_softmax_full.json</code></pre>
+        <pre><code># 事件主体抽取
+python train_sft.py --data_path data/fincuge/entity_train.json --num_samples 11752 \
+  --seq_len 320 --batch_size 2 --grad_accum 4 --epochs 1 --fast_loss 1 \
+  --out out/adapter-entity --val_metric entity --val_limit 200
+python eval_entity.py --adapter out/adapter-entity</code></pre>
+        <p>需要注意：<code>--resume</code> 恢复的是 LoRA 权重，不包含 AdamW 的动量状态，因此它是热启动，不是严格意义上完全等价的断点续训。这个边界也写在训练源码里。</p>
+
+        <h3>验证交付物</h3>
+        <pre><code>python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -q</code></pre>
+        <p>当前非模型回归套件为 <strong>31 项测试</strong>，覆盖路由、校验、投票、批量任务、受限 Softmax、下载校验和日志隐私。发布前还实际完成了三任务 CLI、CPU 功能路径和 WebUI HTTP 调用；这些功能验证不替代原 GTX 1650 上的性能数据。</p>
+
+        <h2 id="limitations">11. 局限、效度威胁与下一步</h2>
         <ul>
-          <li>情绪中性类仍然偏弱，报告中的单类 F1 为 0.597。</li>
-          <li>实体任务目前使用 1,464 条 validation，还需要补 1,782 条官方 test。</li>
-          <li>实体错误中，78% 是原文有多个公司名时选错对象。</li>
-          <li>更换模型、数据或置信度算法后，旧阈值不能直接沿用。</li>
-          <li>它是研究复现项目，不是投资建议系统，也不是生产合规服务。</li>
+          <li><strong>任务短板</strong>：情绪中性类 F1 仅为 0.597；实体错误中 78% 是多公司语境下选错对象。</li>
+          <li><strong>测试覆盖</strong>：实体目前使用 1,464 条 validation，还需要补 1,782 条官方 test；新闻仍需恢复原 15 类重训。</li>
+          <li><strong>统计效度</strong>：训练没有多种子重复，投票阈值来自一次 200 条实验，1.1pp 这类小提升不应被解释成稳定显著优势。</li>
+          <li><strong>硬件效度</strong>：性能数字来自单款 GTX 1650 和指定软件版本，不能直接外推到其他 GPU、CPU 或批量环境。</li>
+          <li><strong>置信度边界</strong>：候选集合内的 Softmax 和投票一致度都不等于现实正确率；更换模型、数据或算法后必须重新标定。</li>
+          <li><strong>使用边界</strong>：这是研究复现项目，不是投资建议系统或生产合规服务；代码、基座和第三方数据分别遵循各自许可。</li>
         </ul>
-        <p>项目仍然保留这些限制，因为“知道它在哪里失效”和“知道它在哪里有效”同样重要。</p>
+        <h3>下一轮实验优先级</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>优先级</th><th>工作</th><th>能回答的问题</th></tr></thead>
+            <tbody>
+              <tr><td>P0</td><td>补实体官方 test 与原 15 类新闻评估</td><td>结果能否在原始任务上成立？</td></tr>
+              <tr><td>P0</td><td>增加多种子训练与置信区间</td><td>小幅提升是否稳定，而不是一次随机波动？</td></tr>
+              <tr><td>P1</td><td>按错误类型拆分多实体与中性样本</td><td>瓶颈究竟是数据噪声、关系理解还是阈值？</td></tr>
+              <tr><td>P1</td><td>收集真实 bad case 并做分层校准</td><td>在真实分布上，何时应该提示或拒答？</td></tr>
+              <tr><td>P2</td><td>分类微批推理与更多硬件对照</td><td>准确率不变时，吞吐还能提高多少？</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>项目保留这些限制，因为“知道它在哪里失效”和“知道它在哪里有效”同样重要。比起继续增加功能，下一轮更应该先消除这些效度问题。</p>
+
+        <h2 id="references">12. 参考资料与进一步阅读</h2>
+        <p>下面这些资料用于方法背景和比较口径；本文的实验数字均来自 FinCUGE-Tiny 项目，不是从论文中搬来的结果。</p>
+        <ol class="reference-list">
+          <li><strong>Hu et al., 2021.</strong> <a href="https://arxiv.org/abs/2106.09685" target="_blank" rel="noopener noreferrer">LoRA: Low-Rank Adaptation of Large Language Models</a>。低秩增量的原始方法，对应本文 <code>W₀ + (α/r)BA</code>、冻结基座和适配器设计。</li>
+          <li><strong>Yang et al., 2025.</strong> <a href="https://arxiv.org/abs/2505.09388" target="_blank" rel="noopener noreferrer">Qwen3 Technical Report</a>。基座模型系列、参数规模、思考 / 非思考模式与开放许可背景。</li>
+          <li><strong>Lu et al., 2023.</strong> <a href="https://arxiv.org/abs/2302.09432" target="_blank" rel="noopener noreferrer">BBT-Fin: Comprehensive Construction of Chinese Financial Domain Pre-trained Language Model, Corpus and Benchmark</a>。中文金融语料和评测体系来源。</li>
+          <li><strong>Wu et al., 2025.</strong> <a href="https://aclanthology.org/2025.findings-emnlp.1227/" target="_blank" rel="noopener noreferrer">Golden Touchstone: A Comprehensive Bilingual Benchmark for Evaluating Financial Large Language Models</a>。公开金融模型对照及其任务背景；本文比较时必须保留切片、类别和训练方式差异。</li>
+          <li><strong>Hugging Face PEFT.</strong> <a href="https://github.com/huggingface/peft/blob/main/docs/source/quicktour.md" target="_blank" rel="noopener noreferrer">PEFT Quick Tour</a>。目标模块如何被包装为 LoRA 层，以及 <code>adapter_config.json</code> / <code>adapter_model.safetensors</code> 的标准使用方式。</li>
+          <li><strong>项目一手材料。</strong> <a href="https://github.com/zhangyh066/fincuge-tiny" target="_blank" rel="noopener noreferrer">FinCUGE-Tiny GitHub</a>：训练源码、数据转换、评测脚本、失败实验、权重校验和 31 项回归测试。</li>
+        </ol>
 
         <section class="article-end">
           <h2>我更想收到一个 bad case</h2>
