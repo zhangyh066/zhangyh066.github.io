@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An engineering retrospective on a public-document pipeline: fixed sources, update detection, PDF and JSON artifacts, content ranking, constrained industry codes, human review and evidence lineage.">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="From Web Monitoring to Structured Evidence: A Public-document Pipeline">
+  <meta property="og:description" content="How incorrect sources, classification hallucinations, content ranking and human review shaped a public-document processing pipeline.">
+  <meta property="og:url" content="https://zhangyh066.github.io/blog/public-document-pipeline/en.html">
+  <title>From Web Monitoring to Structured Evidence · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/public-document-pipeline/en.html">
+  <link rel="alternate" hreflang="zh-CN" href="./">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css?v=journal-6">
+  <link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="../blog.js?v=5" defer></script>
+</head>
+<body data-copy-label="Copy" data-copied-label="Copied" data-copy-error-label="Select manually">
+  <div class="reading-progress" aria-hidden="true"></div>
+  <a class="skip-link" href="#article">Skip to article</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../index.html" aria-label="Back to personal homepage">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav">
+      <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+      <a href="../../index.html">Home</a>
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#experience">Experience</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a class="is-current" href="../" aria-current="page">Blog</a>
+      <a href="../fiction/">Fiction</a>
+      <a href="../../index.html#reading">Reading</a>
+      <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="阅读中文版本" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">ZH</span></button>
+  </header>
+
+  <main class="article-main" id="main">
+    <header class="article-hero">
+      <div class="article-kicker">FIELD NOTE 002 · DATA ENGINEERING · APPLIED AI</div>
+      <h1>From Web Monitoring to Structured Evidence:<br>A Public-document Pipeline</h1>
+      <p class="article-subtitle">A retrospective on turning webpage updates into a management-ready report: correcting source selection, constraining industry classification, preserving evidence and assigning agents to the steps that actually require page-level judgment.</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">DEC 9, 2026</time><span>18 MIN READ</span></div>
+      <div class="article-links">
+        <a class="underlined-link" href="./">阅读中文版本 ↗</a>
+        <a class="underlined-link" href="../fincuge-tiny-4gb/en.html">Previous: FinCUGE-Tiny ↗</a>
+      </div>
+    </header>
+
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="Table of contents">
+        <span>IN THIS NOTE</span>
+        <ol>
+          <li><a href="#problem">Scope and boundaries</a></li>
+          <li><a href="#sources">Fix the sources first</a></li>
+          <li><a href="#updates">Update detection</a></li>
+          <li><a href="#division">Component responsibilities</a></li>
+          <li><a href="#documents">Keep two artifacts</a></li>
+          <li><a href="#scoring">Content ranking</a></li>
+          <li><a href="#classification">Industry classification</a></li>
+          <li><a href="#review">Human review</a></li>
+          <li><a href="#lineage">Evidence lineage</a></li>
+          <li><a href="#lessons">Lessons learned</a></li>
+        </ol>
+      </aside>
+
+      <article class="article-body" id="article">
+        <details class="mobile-toc">
+          <summary>Table of contents</summary>
+          <ol><li><a href="#problem">Scope and boundaries</a></li><li><a href="#sources">Fix the sources first</a></li><li><a href="#updates">Update detection</a></li><li><a href="#division">Component responsibilities</a></li><li><a href="#documents">Keep two artifacts</a></li><li><a href="#scoring">Content ranking</a></li><li><a href="#classification">Industry classification</a></li><li><a href="#review">Human review</a></li><li><a href="#lineage">Evidence lineage</a></li><li><a href="#lessons">Lessons learned</a></li></ol>
+        </details>
+
+        <aside class="article-note">
+          <strong>Privacy and scope</strong>
+          <p>This article generalizes a real project. It omits organizations, policy topics, internal URLs, business data and source code. Examples describe engineering structures rather than identifiable business material. AI assisted with implementation; the focus here is system design and result verification.</p>
+        </aside>
+
+        <h2 id="problem">01. Scope and boundaries</h2>
+        <p>The project monitored a set of public webpages for new documents, converted those documents into analyzable data and produced a summary table for management.</p>
+        <p>Downloading files was only the first step. The complete workflow also required update detection, PDF conversion, filtering low-information text, industry classification, evidence validation and human review.</p>
+        <pre><code>Confirmed sources
+→ Update detection
+→ Document download
+→ MinerU conversion
+→ Cleaning and content ranking
+→ Industry classification
+→ Evidence validation
+→ Database storage
+→ Excel summary</code></pre>
+        <p>We did not continuously measure miss rates or classification accuracy. This article therefore makes no numerical claim about percentage improvements. Verification relied on human review and corrections to observed failures.</p>
+
+        <h2 id="sources">02. Fix the sources before improving collection</h2>
+        <p>The initial design asked an agent to find relevant websites and check them for updates. In practice, it sometimes opened an organization's homepage or an unrelated section instead of the continuously updated news listing. New documents could therefore be published without the monitor seeing them.</p>
+        <p>Increasing the crawl frequency would not fix this. A more frequent check of the wrong page is still a check of the wrong page.</p>
+        <p>We changed the process so that a person first confirmed the news or policy listing pages. Those URLs were then fixed in the task configuration. The agent checked only these known pages instead of deciding where to go on every run.</p>
+        <p>Open-ended search remained useful for initial source discovery. Before scheduled monitoring, however, each source had to be confirmed. This reduced uncertainty to what happened inside a known page.</p>
+
+        <h2 id="updates">03. Detect updates by comparing entries, not entire pages</h2>
+        <p>The system extracted titles, publication dates and detail links from each listing, then compared them with its history. Entries it had not seen before proceeded to the download stage.</p>
+        <p>The history contained at least:</p>
+        <ul>
+          <li>detail URL, title and publication date;</li>
+          <li>time of first discovery;</li>
+          <li>download status and saved location;</li>
+          <li>subsequent processing status.</li>
+        </ul>
+        <p>This pseudocode illustrates the comparison; it is not project source code:</p>
+        <pre><code>seen = load_history()
+for item in read_listing(page):
+    key = canonical_url(item.link)
+    if key not in seen.urls:
+        enqueue_download(item)
+        seen.mark_discovered(key)
+save_history(seen)</code></pre>
+        <p>A whole-page hash is a poor fit for this task. Timestamps, recommendations, view counts and dynamic scripts can all change without a new document being published. Comparing individual entries avoids many of these false positives.</p>
+        <p>Time logs still matter, but they answer when a check, download or failure occurred. They do not replace entry-level update detection.</p>
+
+        <h2 id="division">04. Responsibilities across agents, Python, MinerU and people</h2>
+        <p>The workflow was not delegated to a single agent. Each component handled a different kind of problem:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Component</th><th>Responsibility</th><th>Reason</th></tr></thead>
+            <tbody>
+              <tr><td>Python / scheduler</td><td>Scheduling, history, deduplication, naming and file storage</td><td>Explicit rules and repeatable state transitions</td></tr>
+              <tr><td>Agent</td><td>Finding detail links, attachments and download controls across page layouts</td><td>Website structures varied</td></tr>
+              <tr><td>MinerU</td><td>PDF-to-JSON conversion</td><td>Existing document-parsing capability</td></tr>
+              <tr><td>LLM</td><td>Content weighting, semantic comparison and industry classification</td><td>Semantic judgments were required</td></tr>
+              <tr><td>Validation code</td><td>Code allowlists, source-evidence checks and structured output</td><td>Model output needed deterministic constraints</td></tr>
+              <tr><td>People</td><td>Source confirmation, candidate and rejection review, final selection</td><td>Some decisions depended on domain experience</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Python can run on a schedule through ordinary system tools, so scheduling is not a special advantage of agents. The agent was more useful for page actions that were difficult to cover with one fixed selector.</p>
+        <p>When a download control was available, the agent fetched the attachment. Otherwise, it printed the page to PDF with Ctrl+P. Deterministic code handled file naming and storage so that paths did not change between runs.</p>
+
+        <h2 id="documents">05. Keep both the PDF and the MinerU JSON</h2>
+        <p>After download, the original PDF was retained while <a href="https://github.com/opendatalab/MinerU" target="_blank" rel="noopener noreferrer">MinerU</a> converted a copy into JSON for subsequent analysis.</p>
+        <p>Keeping both artifacts provided a starting point for later work:</p>
+        <ul>
+          <li>failed conversion could be investigated against the original file;</li>
+          <li>new cleaning rules could regenerate the data;</li>
+          <li>reviewers could compare results with the PDF;</li>
+          <li>outputs could be linked to a specific document version.</li>
+        </ul>
+        <p>At a small scale, filenames and paths were enough to maintain these relationships. As the collection grows, a database needs to manage document IDs, processing states and result versions.</p>
+        <p>We chose MinerU for its mature interface and parsing capabilities. Initial spot checks showed stable results on the document types in use, so we did not continue page-by-page inspection.</p>
+        <p>That does not make failures impossible. Invalid JSON, empty text, API errors and unusual layouts still need basic checks. A mature parser reduces custom parsing work; it does not remove the need for processing-state records.</p>
+
+        <h2 id="scoring">06. Rank information density before analysis</h2>
+        <p>The source text mixed concrete details with high-level statements. Sending an entire document directly to an LLM for summarization made detail retention and output scope difficult to control.</p>
+        <p>Each sentence or paragraph started with a value of 1 and was then weighted by content type:</p>
+        <ul>
+          <li>generic, aspirational or high-level statements were multiplied by 0.05;</li>
+          <li>content related to concrete business activity, industries, numbers or tasks received a multiplier above 1;</li>
+          <li>entries were sorted by final weight, and only those above 1 were retained.</li>
+        </ul>
+        <div class="formula"><code>w = 1 × content multiplier; retain candidates with w &gt; 1</code></div>
+        <p>The weight ranks and filters candidates; it is not a calibrated probability of relevance. We also evaluated a small set of discrete categories such as concrete task, supporting context and high-level statement, but kept continuous weights for the workflow at the time.</p>
+        <p>Paragraphs containing both useful content and boilerplate were split again. The LLM proposed candidates, deterministic rules filtered them, and a domain reviewer made the final selection.</p>
+
+        <h2 id="classification">07. Industry classification needs label and evidence constraints</h2>
+        <p>An early version asked the LLM for an industry name and then mapped that name to an industry code. Two kinds of error appeared:</p>
+        <ol>
+          <li>the model generated names or codes outside the classification directory;</li>
+          <li>a plausible-looking name was mapped to the wrong code.</li>
+        </ol>
+        <p>The output could still be valid JSON, so schema validation alone did not detect either problem.</p>
+        <p>The revised process compared the text with a provided set of industry codes and allowed selection only from that set. If no classification was supported, the item remained unclassified instead of receiving the nearest label.</p>
+        <p>Each result also included source evidence and went through two checks:</p>
+        <pre><code>assert result.code in allowed_industry_codes
+assert result.evidence in cleaned_document_text</code></pre>
+        <p>The allowlist rejected nonexistent labels, while the source check prevented rewritten evidence. Classification errors and evidence errors had to be handled separately.</p>
+
+        <h2 id="review">08. Review both candidates and rejected content</h2>
+        <p>Reviewers checked whether important content was missing, whether boilerplate remained and whether the evidence supported the assigned industry.</p>
+        <p>Reviewing only high-scoring candidates makes false positives visible but hides false negatives earlier in the pipeline. The review therefore included low-scoring, unclassified and failed-validation items as well.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Review sample</th><th>Primary question</th></tr></thead>
+            <tbody>
+              <tr><td>High-scoring candidates</td><td>Did boilerplate remain, and does the evidence support the industry?</td></tr>
+              <tr><td>Low-scoring content</td><td>Were concrete tasks, numbers or useful context incorrectly removed?</td></tr>
+              <tr><td>Unclassified content</td><td>Was classification genuinely impossible, or was the directory incomplete?</td></tr>
+              <tr><td>Failed validation</td><td>Was the code invalid, the evidence rewritten, or source localization broken?</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Early reviews informed changes to prompts, weights and industry mapping. Adjustments became less frequent as the workflow stabilized. Human review was part of the process, not an emergency repair after it.</p>
+
+        <h2 id="lineage">09. Keep reports linked to their evidence</h2>
+        <p>Validated results were aggregated in a database with links among the industry label, evidence passage and original PDF.</p>
+        <p>Management consumed a fixed Excel pivot-table template. The template served reporting; the database retained the details. A summary item could be traced through the following path:</p>
+        <pre><code>Excel summary item
+→ Industry label in the database
+→ Evidence passage
+→ Original PDF</code></pre>
+        <p>The fixed template reduced repeated report preparation, while the links preserved a route for verification. Presentation and evidence remained separate so that a tidy table did not discard its context.</p>
+
+        <h2 id="lessons">10. Lessons learned</h2>
+        <p>Observed failures, rather than a feature checklist, drove most of the design changes:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Observed problem</th><th>Design response</th></tr></thead>
+            <tbody>
+              <tr><td>Homepages or unrelated sections hid real updates</td><td>Replaced open-ended source selection with confirmed listings</td></tr>
+              <tr><td>Whole-page changes caused false positives</td><td>Compared historical entries instead of page hashes</td></tr>
+              <tr><td>Page layouts varied</td><td>Agents handled page judgment while deterministic code managed state</td></tr>
+              <tr><td>Conversion and analysis were difficult to audit</td><td>Retained PDFs, JSON and their relationships</td></tr>
+              <tr><td>Nonexistent industry names or codes appeared</td><td>Limited output to a code allowlist and allowed no classification</td></tr>
+              <tr><td>Evidence was rewritten</td><td>Required exact evidence in the cleaned source text</td></tr>
+              <tr><td>High scores hid false negatives</td><td>Reviewed candidates, rejected, unclassified and failed samples</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>At larger scale, the next step is fuller version tracking: MinerU, model, prompt and cleaning-rule versions, along with document IDs, processing states and review states in a database.</p>
+        <p>The workflow depended on fixed sources, state records, output constraints and human review. Agents and LLMs handled specific components; they did not replace those foundations.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-bottom" style="margin-top:0">
+      <span>© <span data-year>2026</span> Julian Zhang</span>
+      <a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a>
+      <a href="../">More field notes ↑</a>
+    </div>
+  </footer>
+</body>
+</html>

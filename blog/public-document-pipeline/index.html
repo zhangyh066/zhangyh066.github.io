@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="一条公开信息处理流水线的工程复盘：固定信源、更新识别、PDF 与 JSON 双版本、内容筛选、行业代码约束、人工复核和证据追溯。">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="从网页监测到结构化证据：一条公开信息处理流水线">
+  <meta property="og:description" content="记录错站、分类幻觉、内容筛选和人工复核如何影响一条公开信息处理流水线的设计。">
+  <meta property="og:url" content="https://zhangyh066.github.io/blog/public-document-pipeline/">
+  <title>从网页监测到结构化证据 · Julian Zhang</title>
+  <link rel="canonical" href="https://zhangyh066.github.io/blog/public-document-pipeline/">
+  <link rel="alternate" hreflang="en" href="en.html">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css?v=journal-6">
+  <link rel="stylesheet" href="../blog.css?v=4">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="../blog.js?v=5" defer></script>
+</head>
+<body data-copy-label="复制" data-copied-label="已复制" data-copy-error-label="请手动选择">
+  <div class="reading-progress" aria-hidden="true"></div>
+  <a class="skip-link" href="#article">跳到文章正文</a>
+  <header class="site-header">
+    <a class="wordmark" href="../../index.html" aria-label="返回个人主页">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav">
+      <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航">
+      <a href="../../index.html">首页</a>
+      <a href="../../index.html#about">关于</a>
+      <a href="../../index.html#experience">经历</a>
+      <a href="../../index.html#projects">项目</a>
+      <a class="is-current" href="../" aria-current="page">博客</a>
+      <a href="../fiction/">创作</a>
+      <a href="../../index.html#reading">阅读</a>
+      <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+    <button class="language-toggle" id="language-toggle" type="button" aria-label="Read in English" data-alternate-zh="./" data-alternate-en="en.html"><span id="language-label">EN</span></button>
+  </header>
+
+  <main class="article-main" id="main">
+    <header class="article-hero">
+      <div class="article-kicker">FIELD NOTE 002 · DATA ENGINEERING · APPLIED AI</div>
+      <h1>从网页监测到结构化证据：<br>一条公开信息处理流水线</h1>
+      <p class="article-subtitle">记录一条从网页更新识别到管理层汇总表的处理流程：如何修正错误信源、约束行业分类、保留原始证据，以及将 Agent 用在真正需要页面判断的环节。</p>
+      <div class="article-byline"><span>BY JULIAN ZHANG</span><time datetime="2026-12-09">2026.12.09</time><span>约 18 分钟</span></div>
+      <div class="article-links">
+        <a class="underlined-link" href="en.html" lang="en">Read in English ↗</a>
+        <a class="underlined-link" href="../fincuge-tiny-4gb/">上一篇：FinCUGE-Tiny ↗</a>
+      </div>
+    </header>
+
+    <div class="article-layout">
+      <aside class="article-toc" aria-label="文章目录">
+        <span>IN THIS NOTE</span>
+        <ol>
+          <li><a href="#problem">任务与边界</a></li>
+          <li><a href="#sources">先修正信源</a></li>
+          <li><a href="#updates">更新识别</a></li>
+          <li><a href="#division">组件分工</a></li>
+          <li><a href="#documents">保留两种文件</a></li>
+          <li><a href="#scoring">内容筛选</a></li>
+          <li><a href="#classification">行业归类</a></li>
+          <li><a href="#review">人工复核</a></li>
+          <li><a href="#lineage">数据追溯</a></li>
+          <li><a href="#lessons">方法回顾</a></li>
+        </ol>
+      </aside>
+
+      <article class="article-body" id="article">
+        <details class="mobile-toc">
+          <summary>展开文章目录</summary>
+          <ol><li><a href="#problem">任务与边界</a></li><li><a href="#sources">先修正信源</a></li><li><a href="#updates">更新识别</a></li><li><a href="#division">组件分工</a></li><li><a href="#documents">保留两种文件</a></li><li><a href="#scoring">内容筛选</a></li><li><a href="#classification">行业归类</a></li><li><a href="#review">人工复核</a></li><li><a href="#lineage">数据追溯</a></li><li><a href="#lessons">方法回顾</a></li></ol>
+        </details>
+
+        <aside class="article-note">
+          <strong>隐私与内容说明</strong>
+          <p>本文对实际项目做了泛化处理，不涉及具体机构、政策专题、内部网址、业务数据或源代码。文中示例只用于说明工程结构，不对应可识别的业务对象。实现过程中使用了 AI 辅助编程，文章重点放在流程设计和结果验收上。</p>
+        </aside>
+
+        <h2 id="problem">01. 任务与边界</h2>
+        <p>这个项目需要定期检查一批公开网页，发现新发布的文件，将它们转换成可分析的数据，最后生成便于管理层查看的汇总表。</p>
+        <p>下载文件只解决了最前面的一步。完整流程还包括网页更新识别、PDF 转换、低信息密度文本过滤、行业分类、证据校验和人工复核。</p>
+        <pre><code>固定信源
+→ 更新识别
+→ 文件下载
+→ MinerU 转换
+→ 内容清洗与筛选
+→ 行业归类
+→ 证据校验
+→ 数据库存储
+→ Excel 汇总</code></pre>
+        <p>项目没有持续统计漏采率和分类准确率，因此本文不提供“漏采下降多少”或“准确率达到多少”的结论。验收以人工复核和具体错误修正为主。</p>
+
+        <h2 id="sources">02. 先修正信源，再增加抓取能力</h2>
+        <p>最初的方案是让 Agent 自己寻找相关网站，再检查网页更新。实际运行时，它有时会进入机构首页或其他栏目，而不是持续更新的新闻列表页。即使目标网站已经发布新内容，系统也可能因为检查了错误页面而没有发现。</p>
+        <p>提高抓取频率不能解决这个问题。频率再高，检查的仍然可能是错误页面。</p>
+        <p>后来的做法是，先由人工确认新闻列表页或政策列表页，把这些地址固定在配置中。Agent 只检查已知页面，不再每次重新决定应该去哪个网站。</p>
+        <p>自由搜索仍可用于初次发现信源，但进入定期任务前，信源需要经过确认。这个调整把任务的不确定性限制在了页面内部。</p>
+
+        <h2 id="updates">03. 更新识别依赖历史条目，不是整页比较</h2>
+        <p>系统从列表页提取标题、发布日期和详情链接，再与历史记录比较。此前没有见过的条目进入后续下载流程。</p>
+        <p>历史记录至少包含：</p>
+        <ul>
+          <li>详情链接、标题和发布日期；</li>
+          <li>首次发现时间；</li>
+          <li>下载状态和保存位置；</li>
+          <li>后续处理状态。</li>
+        </ul>
+        <p>下面的伪代码只说明比较逻辑，不是项目源码：</p>
+        <pre><code>seen = load_history()
+for item in read_listing(page):
+    key = canonical_url(item.link)
+    if key not in seen.urls:
+        enqueue_download(item)
+        seen.mark_discovered(key)
+save_history(seen)</code></pre>
+        <p>整页哈希不适合直接用于这个任务。网页中的当前时间、推荐阅读、访问量和动态脚本都可能变化，但这些变化不一定对应新文件。比较具体条目可以减少这类误判。</p>
+        <p>时间日志仍有必要，但它回答的是“什么时候检查、下载或失败”，不能代替条目级的新增判断。</p>
+
+        <h2 id="division">04. Agent、Python、MinerU 和人工分别负责什么</h2>
+        <p>整个流程没有全部交给 Agent。不同组件处理的问题不同：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>组件</th><th>主要职责</th><th>原因</th></tr></thead>
+            <tbody>
+              <tr><td>Python / 系统任务</td><td>定时、历史记录、去重、命名、文件保存</td><td>规则明确，状态必须可重复处理</td></tr>
+              <tr><td>Agent</td><td>识别详情入口、附件和下载按钮，处理页面差异</td><td>不同网站的结构不完全一致</td></tr>
+              <tr><td>MinerU</td><td>将 PDF 转换为 JSON</td><td>复用成熟的文档解析能力</td></tr>
+              <tr><td>LLM</td><td>内容加权、语义比对和行业归类</td><td>需要理解文本语义</td></tr>
+              <tr><td>校验代码</td><td>限制代码范围、检查证据原文、写入结构化结果</td><td>模型输出需要确定性约束</td></tr>
+              <tr><td>人工</td><td>确认信源、复核候选与被过滤内容、判断最终结果</td><td>部分判断依赖业务经验</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Python 同样可以通过系统任务计划定时运行，因此 Agent 的优势并不是“能够定时”。它更适合处理不容易用一套固定选择器覆盖的页面操作。</p>
+        <p>有下载入口时，Agent 直接获取附件；没有可用入口时，再通过 Ctrl+P 将页面打印为 PDF。文件重命名和保存仍由规则代码执行，避免每次生成不同的路径。</p>
+
+        <h2 id="documents">05. 同时保留 PDF 原件和 MinerU JSON</h2>
+        <p>下载完成后，原始 PDF 会保留入库，同时通过 <a href="https://github.com/opendatalab/MinerU" target="_blank" rel="noopener noreferrer">MinerU</a> API 转换为 JSON，供后续分析使用。</p>
+        <p>保留两种格式使后续处理有一个可返回的起点：</p>
+        <ul>
+          <li>转换结果异常时，可以回到原始文件；</li>
+          <li>清洗规则变化时，可以重新生成数据；</li>
+          <li>人工复核时，可以对照原始 PDF；</li>
+          <li>分析结果可以关联到一个确定的文件版本。</li>
+        </ul>
+        <p>文件较少时，文件名和路径足以维持对应关系。文件增多后，则需要数据库统一维护文档 ID、处理状态和结果版本。</p>
+        <p>选择 MinerU 是因为其接口和解析能力已经比较成熟。项目初期对转换结果进行了人工抽查，确认在当前文件类型上表现稳定后，没有继续逐页检查。</p>
+        <p>这并不意味着接口不会失败。JSON 无法解析、正文为空、接口异常和特殊版式仍然需要基础检查。成熟接口可以减少自建解析器的工作量，但不能替代处理状态记录。</p>
+
+        <h2 id="scoring">06. 先筛选高信息密度内容，再进行分析</h2>
+        <p>原始文本中通常同时存在具体信息和纲领性表述。直接把全文交给 LLM 总结，容易丢失细节，也难以控制输出范围。</p>
+        <p>当时的处理方式是先给每个句子或段落一个初始值 1，再根据内容类型调整权重：</p>
+        <ul>
+          <li>只有概括、倡议或纲领性表述的内容，乘以 0.05；</li>
+          <li>与具体业务、行业、数字或任务相关的内容，乘以大于 1 的权重；</li>
+          <li>按最终权重排序，保留大于 1 的内容。</li>
+        </ul>
+        <div class="formula"><code>w = 1 × 内容权重，保留 w &gt; 1 的候选句段</code></div>
+        <p>这里的权重用于候选排序和筛选，不是经过统计校准的相关性概率。设计时也评估过“具体任务、有效背景、纲领性表述”等有限分档，最终结合当时的流程保留了连续权重。</p>
+        <p>如果一个段落同时包含重要内容和套话，就继续拆分，避免整段被保留或整段被丢弃。LLM 提供候选，规则负责过滤，熟悉业务的人工再确认最终句子。</p>
+
+        <h2 id="classification">07. 行业分类需要限制标签，也需要检查证据</h2>
+        <p>早期曾让 LLM 返回行业名称，再由代码映射到行业分类代码。这一过程中出现过两类错误：</p>
+        <ol>
+          <li>模型生成了分类目录之外的行业名称或代码；</li>
+          <li>返回的名称看似接近，却映射到了错误的代码。</li>
+        </ol>
+        <p>这些输出可能完全符合 JSON 格式，因此格式检查无法发现问题。</p>
+        <p>后来改为让 LLM 将文本与给定行业代码进行语义比对，只在允许的代码集合内选择。无法确定时不分类，不强行给出最接近的标签。</p>
+        <p>每个分类结果还附带原文证据，并通过两组校验：</p>
+        <pre><code>assert result.code in allowed_industry_codes
+assert result.evidence in cleaned_document_text</code></pre>
+        <p>代码集合用于拦截不存在的标签，原文检查用于确认证据没有被改写。行业归类错误和证据错误需要分别处理，不能只看最终名称是否合理。</p>
+
+        <h2 id="review">08. 人工复核同时覆盖候选与被过滤内容</h2>
+        <p>复核候选句子时，主要检查重要内容有没有漏选、套话有没有被误留，以及证据是否支持分类结果。</p>
+        <p>如果只查看高分候选，比较容易发现误留，却很难发现低分阶段的漏选。因此，复核范围还包括低分、未分类和校验失败的内容。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>复核样本</th><th>主要检查</th></tr></thead>
+            <tbody>
+              <tr><td>高分候选</td><td>是否混入套话，证据是否支持行业分类</td></tr>
+              <tr><td>低分内容</td><td>是否错误过滤了具体任务、数字或有效背景</td></tr>
+              <tr><td>未分类内容</td><td>是否确实无法归类，还是分类目录覆盖不足</td></tr>
+              <tr><td>校验失败内容</td><td>是代码越界、证据被改写，还是原文定位失败</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>前期复核结果用于调整提示词、权重和行业映射规则。流程稳定后，调整频率逐渐降低。这里的人工复核不是额外补救，而是整个处理流程的一部分。</p>
+
+        <h2 id="lineage">09. 汇报表与底层证据保持关联</h2>
+        <p>通过校验的数据会汇总到数据库中，至少保留行业标签、证据段落和原始 PDF 的关联关系。</p>
+        <p>管理层使用固定模板的 Excel 数据透视表。模板服务汇报，数据库保存明细。需要核查某项汇总结果时，可以沿以下路径回查：</p>
+        <pre><code>Excel 汇总项
+→ 数据库行业标签
+→ 对应证据段落
+→ 原始 PDF</code></pre>
+        <p>固定模板减少了每次汇报前重新整理的工作，底层关联则保留了核查入口。展示层和证据层分开维护，避免为了表格整齐而丢失上下文。</p>
+
+        <h2 id="lessons">10. 方法回顾</h2>
+        <p>这条流程的修改主要由具体错误推动，而不是由功能清单推动：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>观察到的问题</th><th>对应的处理</th></tr></thead>
+            <tbody>
+              <tr><td>进入首页或错误栏目，漏掉真实更新</td><td>自由搜索改为人工确认后的固定信源</td></tr>
+              <tr><td>整页内容变化造成误判</td><td>比较历史条目，不依赖整页哈希</td></tr>
+              <tr><td>页面结构不一致</td><td>Agent 处理页面判断，规则代码管理状态</td></tr>
+              <tr><td>转换或分析后难以回查</td><td>同时保留 PDF、JSON 和处理关联</td></tr>
+              <tr><td>生成不存在的行业名称或代码</td><td>限制在既定代码集合内，无法确定则不分类</td></tr>
+              <tr><td>分类证据被改写</td><td>强制检查证据是否存在于清洗后的原文</td></tr>
+              <tr><td>高分样本掩盖低分漏选</td><td>同时复核候选、低分、未分类和失败样本</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>如果继续扩大文件规模，下一步需要补充更完整的版本记录，包括 MinerU 版本、模型版本、提示词版本和清洗规则版本，并用数据库统一维护文档 ID、处理状态和复核状态。</p>
+        <p>这套流程的稳定性来自固定信源、状态记录、输出约束和人工复核。Agent 和 LLM 是其中的处理组件，不替代这些基础设计。</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-bottom" style="margin-top:0">
+      <span>© <span data-year>2026</span> Julian Zhang</span>
+      <a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a>
+      <a href="../">更多工作笔记 ↑</a>
+    </div>
+  </footer>
+</body>
+</html>
