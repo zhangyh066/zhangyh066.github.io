@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#e2d9cb">
   <title>Julian Zhang · Personal homepage</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=journal-4">
+  <link rel="stylesheet" href="styles.css?v=journal-5">
   <script>document.documentElement.classList.add('js');</script>
   <script src="script.js?v=journal-2" defer></script>
 </head>
@@ -22,6 +22,7 @@
       <a href="#about" data-zh="关于" data-en="About">关于</a>
       <a href="#experience" data-zh="经历" data-en="Experience">经历</a>
       <a href="#projects" data-zh="项目" data-en="Projects">项目</a>
+      <a href="blog/" data-zh="博客" data-en="Blog">博客</a>
       <a href="#reading" data-zh="阅读" data-en="Reading">阅读</a>
       <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
@@ -321,9 +322,37 @@
       </div>
     </section>
 
+    <section class="section journal-section" id="journal" aria-labelledby="journal-title">
+      <div class="section-label reveal"><span>04</span><p data-zh="技术博客" data-en="Field notes">技术博客</p></div>
+      <div class="journal-layout">
+        <div class="journal-intro reveal">
+          <p class="journal-eyebrow">NOTES, NOT PRESS RELEASES</p>
+          <h2 id="journal-title"><span data-zh="把实验写清楚，" data-en="Write the experiment clearly,">把实验写清楚，</span><br><span data-zh="包括没成功的部分。" data-en="including what did not work.">包括没成功的部分。</span></h2>
+          <p data-zh="这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。" data-en="Working notes on models, data and agents: constraints, evidence, failed attempts and reproducible paths. Not press releases, and not only the successful final page.">这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。</p>
+          <a class="underlined-link" href="blog/" data-zh="进入博客 →" data-en="Visit the blog →">进入博客 →</a>
+        </div>
+        <a class="featured-note reveal" href="blog/fincuge-tiny-4gb/">
+          <div class="note-topline"><span>FIELD NOTE 001</span><time datetime="2026-12-09">2026.12.09</time></div>
+          <div class="note-art" aria-hidden="true">
+            <svg viewBox="0 0 420 150">
+              <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M30 31h210v87H30zM49 48h74v53H49zM141 50h77M141 64h61M141 79h69M30 105h210M53 118v12M82 118v12M111 118v12M140 118v12M169 118v12M198 118v12"/>
+                <path d="M255 91c34-4 48-24 58-50 13 22 25 35 48 40-20 8-32 22-40 43-15-17-34-27-66-33Z"/>
+                <path d="M313 41V20M337 48l16-13M355 81h21M286 52l-13-14"/>
+              </g>
+            </svg>
+            <span>4GB</span>
+          </div>
+          <h3 data-zh="别先换显卡：我用 GTX 1650 4GB 微调了一个中文金融小模型" data-en="A 4GB GPU is enough—if the problem is narrow enough">别先换显卡：我用 GTX 1650 4GB 微调了一个中文金融小模型</h3>
+          <p data-zh="Qwen3-0.6B + LoRA，三项中文金融任务、完整评测，以及那些让结果更差的尝试。" data-en="Qwen3-0.6B + LoRA: three Chinese financial NLP tasks, full evaluation, and the ideas that made results worse.">Qwen3-0.6B + LoRA，三项中文金融任务、完整评测，以及那些让结果更差的尝试。</p>
+          <div class="note-footer"><span>SMALL MODELS · REPRODUCTION</span><span data-zh="约 12 分钟 →" data-en="12 min read →">约 12 分钟 →</span></div>
+        </a>
+      </div>
+    </section>
+
     <section class="learning-section" id="learning" aria-labelledby="learning-title">
       <div class="section">
-        <div class="section-label reveal"><span>04</span><p data-zh="学习与工具" data-en="Learning & tools">学习与工具</p></div>
+        <div class="section-label reveal"><span>05</span><p data-zh="学习与工具" data-en="Learning & tools">学习与工具</p></div>
         <div class="learning-layout">
           <div class="education-copy reveal">
             <h2 id="learning-title"><span data-zh="金融的底子，" data-en="Grounded in finance.">金融的底子，</span><br><span data-zh="工程的手感。" data-en="Hands-on with engineering.">工程的手感。</span></h2>
@@ -346,7 +375,7 @@
     </section>
 
     <section class="section reading-section" id="reading" aria-labelledby="reading-title">
-      <div class="section-label reveal"><span>05</span><p data-zh="案头阅读" data-en="Reading notes">案头阅读</p></div>
+      <div class="section-label reveal"><span>06</span><p data-zh="案头阅读" data-en="Reading notes">案头阅读</p></div>
       <div class="reading-layout">
         <div class="reading-intro reveal">
           <h2 id="reading-title"><span data-zh="几篇值得" data-en="Papers worth">几篇值得</span><br><span data-zh="重读的论文。" data-en="returning to.">重读的论文。</span></h2>

@@ -23,6 +23,7 @@ python -m http.server 4173
 - 个人介绍与金融科技方向硕士教育信息
 - 实习与研究经历
 - 九个开源项目与定制手绘插画
+- 独立技术博客与中英文长文
 - 工具与技能
 - 推荐论文阅读清单
 
@@ -39,3 +40,8 @@ python -m http.server 4173
 - `styles.css`：配色、排版与动效
 - `script.js`：语言切换、移动导航与入场交互
 - `assets/`：头像与网站图标
+- `blog/index.html`：技术博客首页
+- `blog/fincuge-tiny-4gb/`：首发中英文文章
+- `blog/blog.css`：博客列表、文章排版、目录、代码与打印样式
+- `blog/blog.js`：移动导航、阅读进度、代码复制与入场交互
+- `blog/assets/`：来自真实项目的结果图、架构图与推理截图

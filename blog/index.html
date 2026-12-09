@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Julian Zhang 的技术博客：记录金融数据、轻量模型与 Agent 项目中的真实实验、失败方案和复现路径。">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>工作笔记 · Julian Zhang</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css?v=journal-5">
+  <link rel="stylesheet" href="blog.css?v=1">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="blog.js?v=2" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="site-header">
+    <a class="wordmark" href="../index.html" aria-label="返回个人主页">Julian Zhang</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="main-nav">
+      <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 4.5c8-.7 16-.4 24 0M3 10c7 .3 14-.3 22 0M2 15.5c8-.3 16 .4 24 0"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="主要导航">
+      <a href="../index.html#about">关于</a>
+      <a href="../index.html#projects">项目</a>
+      <a class="is-current" href="./" aria-current="page">博客</a>
+      <a href="../index.html#reading">阅读</a>
+      <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main class="blog-main" id="main">
+    <section class="blog-masthead" aria-labelledby="blog-title">
+      <div class="blog-overline"><span>JULIAN'S FIELD NOTES</span><span>EST. 2026 · FINANCE × AI</span></div>
+      <h1 id="blog-title">工作笔记<span style="color:var(--clay)">。</span></h1>
+      <div class="blog-lede">
+        <p>把一个问题做透，再把过程写清楚。<br>证据比声势重要，失败也属于结果。</p>
+        <span>这里记录轻量模型、金融数据与 Agent 项目的真实实验。你会看到可复现的命令、评测口径，也会看到那些没有奏效、但值得下次绕开的方案。</span>
+      </div>
+    </section>
+
+    <div class="latest-label">LATEST ENTRY · 001</div>
+    <article class="blog-feature reveal">
+      <div class="blog-feature-copy">
+        <div class="post-meta"><time datetime="2026-12-09">2026.12.09</time><span>SMALL MODELS</span><span>约 12 分钟</span></div>
+        <h2><a href="fincuge-tiny-4gb/">别先换显卡：我用 GTX 1650 4GB 微调了一个中文金融小模型</a></h2>
+        <p>一张消费级显卡、一个 0.6B 基座、三个窄任务。答案-only loss 为什么比盲目量化更有用？分类为什么不该写成开放式生成？还有那些让分数不升反降的实验。</p>
+        <div class="post-tags"><span>QWEN3</span><span>LORA</span><span>FINCUGE</span><span>REPRODUCTION</span></div>
+        <a class="read-note" href="fincuge-tiny-4gb/">阅读中文全文 →</a>
+        <a class="read-note" href="fincuge-tiny-4gb/en.html" style="margin-left:18px">English version ↗</a>
+      </div>
+      <div class="blog-feature-art" aria-hidden="true">
+        <div class="big-four">4GB<small>VRAM IS THE CONSTRAINT</small></div>
+        <svg class="circuit-note" viewBox="0 0 280 130">
+          <path d="M15 93h57l21-31 31 45 33-72 29 58h30l22-31h39M46 93V49M157 35V13M218 62V30"/>
+          <circle cx="46" cy="49" r="5"/><circle cx="157" cy="13" r="5"/><circle cx="218" cy="30" r="5"/><circle cx="93" cy="62" r="5"/><circle cx="186" cy="93" r="5"/>
+        </svg>
+      </div>
+    </article>
+    <div class="blog-metrics reveal">
+      <div><strong>0.6B</strong><span>Qwen3 基座模型</span></div>
+      <div><strong>3</strong><span>中文金融 NLP 任务</span></div>
+      <div><strong>1.55GB</strong><span>实测训练峰值显存</span></div>
+    </div>
+
+    <div class="blog-principles">
+      <section class="reveal"><span>01 / EVIDENCE</span><h2>数字要带口径</h2><p>样本来自哪里、怎样判分、能否横向比较，和准确率本身一起写出来。</p></section>
+      <section class="reveal"><span>02 / FAILURE</span><h2>失败不藏起来</h2><p>负收益方案、误判案例和没有复现的猜想，都是下一次实验的地图。</p></section>
+      <section class="reveal"><span>03 / REPRODUCTION</span><h2>读到就能动手</h2><p>代码、权重和最小路径一起交付。这里的模型权重走 GitHub Release，不依赖 Hugging Face。</p></section>
+    </div>
+    <p class="blog-endnote">目前只写一篇，先写深一点。下一篇，仍在实验里。</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-bottom" style="margin-top:0">
+      <span>© <span data-year>2026</span> Julian Zhang</span>
+      <a href="mailto:zhangyh066@163.com">zhangyh066@163.com</a>
+      <a href="../index.html">返回个人主页 ↑</a>
+    </div>
+  </footer>
+</body>
+</html>
