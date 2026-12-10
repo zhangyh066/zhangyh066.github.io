@@ -8,15 +8,7 @@
 
 源代码仓库：https://github.com/zhangyh066/zhangyh066.github.io
 
-## 本地预览
-
-无需安装依赖，在本目录运行：
-
-```bash
-python -m http.server 4173
-```
-
-然后访问 `http://127.0.0.1:4173`。
+博客：(https://zhangyh066.github.io/blog/)
 
 ## 页面内容
 
