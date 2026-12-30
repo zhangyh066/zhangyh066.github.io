@@ -42,6 +42,7 @@
 - `blog/entity-name-governance/`：工程实体多名称治理中英文技术复盘
 - `blog/industry-research-audience/`：面向不同读者的行业研究中英文复盘
 - `blog/resilient-web-collection/`：可持续采集任务中英文技术复盘
+- `blog/full-duplex-voice-assistant/`：4GB 显存全双工语音助手中英文技术报告
 - `blog/blog.css`：博客列表、文章排版、目录、代码与打印样式
 - `blog/blog.js`：移动导航、阅读进度、代码复制与入场交互
 - `blog/assets/`：来自真实项目的结果图、架构图与推理截图
