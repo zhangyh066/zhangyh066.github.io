@@ -22,8 +22,8 @@
       <a href="#top" data-zh="首页" data-en="Home">首页</a>
       <a href="#about" data-zh="关于" data-en="About">关于</a>
       <a href="#experience" data-zh="经历" data-en="Experience">经历</a>
-      <a href="#projects" data-zh="项目" data-en="Projects">项目</a>
       <a href="blog/" data-zh="博客" data-en="Blog">博客</a>
+      <a href="#projects" data-zh="项目" data-en="Projects">项目</a>
       <a href="blog/fiction/" data-zh="创作" data-en="Fiction">创作</a>
       <a href="#reading" data-zh="阅读" data-en="Reading">阅读</a>
       <a href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
@@ -40,8 +40,8 @@
           <p class="hero-intro"><span data-zh="东北财经大学金融专硕，金融科技方向。" data-en="Master of Finance student in Financial Technology at Dongbei University of Finance and Economics.">东北财经大学金融专硕，金融科技方向。</span><br><span data-zh="我喜欢把散乱的信息整理好，再做成能为人所用的工具。" data-en="I turn scattered information into tools that people can use.">我喜欢把散乱的信息整理好，再做成能为人所用的工具。</span></p>
           <div class="hero-links">
             <a class="button" href="#projects"><span class="button-label" data-zh="看看我的项目" data-en="Explore my projects">看看我的项目</span> <span aria-hidden="true">↓</span></a>
+            <a class="underlined-link" href="blog/"><span data-zh="阅读技术博客" data-en="Read my field notes">阅读技术博客</span> <span aria-hidden="true">→</span></a>
             <a class="underlined-link" href="https://github.com/zhangyh066" target="_blank" rel="noopener noreferrer"><span data-zh="在 GitHub 上找到我" data-en="Find me on GitHub">在 GitHub 上找到我</span> <span aria-hidden="true">↗</span></a>
-            <a class="underlined-link" href="mailto:zhangyh066@163.com">zhangyh066@163.com</a>
           </div>
         </div>
         <div class="hero-art art reveal">
@@ -124,8 +124,51 @@
       </div>
     </section>
 
+    <section class="section journal-section" id="journal" aria-labelledby="journal-title">
+      <div class="section-label reveal"><span>03</span><p data-zh="技术博客" data-en="Field notes">技术博客</p></div>
+      <div class="journal-layout">
+        <div class="journal-intro reveal">
+          <p class="journal-eyebrow">NOTES, NOT PRESS RELEASES</p>
+          <h2 id="journal-title"><span data-zh="把实验写清楚，" data-en="Write the experiment clearly,">把实验写清楚，</span><br><span data-zh="包括没成功的部分。" data-en="including what did not work.">包括没成功的部分。</span></h2>
+          <p data-zh="这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。" data-en="Working notes on models, data and agents: constraints, evidence, failed attempts and reproducible paths. Not press releases, and not only the successful final page.">这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。</p>
+          <a class="underlined-link" href="blog/" data-zh="进入博客 →" data-en="Visit the blog →">进入博客 →</a>
+          <a class="underlined-link" href="blog/fiction/" style="margin-left:20px" data-zh="小说与创作 →" data-en="Read fiction →">小说与创作 →</a>
+        </div>
+        <div class="journal-stack">
+        <a class="featured-note reveal" href="blog/full-duplex-voice-assistant/en.html" data-href-zh="blog/full-duplex-voice-assistant/" data-href-en="blog/full-duplex-voice-assistant/en.html">
+          <div class="note-topline"><span>FIELD NOTE 009</span><time datetime="2026-12-30">2026.12.30</time></div>
+          <div class="note-art" aria-hidden="true">
+            <svg viewBox="0 0 420 150">
+              <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M24 78h25l16-36 23 70 25-94 26 110 25-78 26 45 25-55 26 76 25-60 25 40 25-55 25 37h38"/>
+                <path d="M177 25c18-12 48-12 66 0M191 12c12-6 30-6 42 0M184 139h52"/>
+                <circle cx="24" cy="78" r="5"/><circle cx="344" cy="78" r="5"/>
+              </g>
+            </svg>
+            <span>4GB</span>
+          </div>
+          <h3 data-zh="我用 4GB 显卡做了一个真正可打断的全双工语音助手" data-en="A genuinely interruptible full-duplex voice assistant on a 4GB GPU">我用 4GB 显卡做了一个真正可打断的全双工语音助手</h3>
+          <p data-zh="打断世代、播放确认历史、AEC 播放参考，以及低显存下的完整语音链路验收。" data-en="Interruption generations, playback-confirmed history, AEC references and acceptance of a complete voice path within a small VRAM budget.">打断世代、播放确认历史、AEC 播放参考，以及低显存下的完整语音链路验收。</p>
+          <div class="note-footer"><span>FULL DUPLEX · REAL-TIME SYSTEMS</span><span data-zh="约 25 分钟 →" data-en="25 min read →">约 25 分钟 →</span></div>
+        </a>
+        <div class="recent-notes">
+          <a class="recent-note reveal" href="blog/fincuge-tiny-4gb/en.html" data-href-zh="blog/fincuge-tiny-4gb/" data-href-en="blog/fincuge-tiny-4gb/en.html">
+            <span>FIELD NOTE 001 · SMALL MODELS</span>
+            <h3 data-zh="4GB 显卡上的中文金融小模型微调" data-en="Fine-tuning financial NLP on a 4GB GPU">4GB 显卡上的中文金融小模型微调</h3>
+            <p>Qwen3-0.6B · LoRA · 3 tasks</p>
+          </a>
+          <a class="recent-note reveal" href="blog/china-chain-atlas/en.html" data-href-zh="blog/china-chain-atlas/" data-href-en="blog/china-chain-atlas/en.html">
+            <span>FIELD NOTE 003 · FINANCIAL DATA</span>
+            <h3 data-zh="从客户与供应商披露到 A 股产业链图谱" data-en="From disclosures to an A-share industry atlas">从客户与供应商披露到 A 股产业链图谱</h3>
+            <p>340K rows · Static JSON · 386 assertions</p>
+          </a>
+        </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section projects-section" id="projects" aria-labelledby="projects-title">
-      <div class="section-label reveal"><span>03</span><p data-zh="开源项目" data-en="Open-source projects">开源项目</p></div>
+      <div class="section-label reveal"><span>04</span><p data-zh="开源项目" data-en="Open-source projects">开源项目</p></div>
       <div class="section-heading reveal">
         <h2 id="projects-title"><span data-zh="做几件小工具，" data-en="Small tools,">做几件小工具，</span><br><span data-zh="解决具体的问题。" data-en="for specific problems.">解决具体的问题。</span></h2>
         <a class="underlined-link" href="https://github.com/zhangyh066?tab=repositories" target="_blank" rel="noopener noreferrer" data-zh="查看全部仓库 ↗" data-en="View all repositories ↗">查看全部仓库 ↗</a>
@@ -320,35 +363,6 @@
             <p data-zh="基于真实电商行为事件，完成漏斗、同期群留存、用户分群和 A/B 实验设计，并明确区分真实指标与统计模拟。" data-en="Product analytics for real e-commerce events: funnels, cohort retention, segmentation and A/B experiment design, with clear boundaries between observed metrics and simulations.">基于真实电商行为事件，完成漏斗、同期群留存、用户分群和 A/B 实验设计，并明确区分真实指标与统计模拟。</p>
             <div class="project-meta"><span>DuckDB · SQL · Python · SciPy</span><span data-zh="产品分析 ↗" data-en="Product analytics ↗">产品分析 ↗</span></div>
           </div>
-        </a>
-      </div>
-    </section>
-
-    <section class="section journal-section" id="journal" aria-labelledby="journal-title">
-      <div class="section-label reveal"><span>04</span><p data-zh="技术博客" data-en="Field notes">技术博客</p></div>
-      <div class="journal-layout">
-        <div class="journal-intro reveal">
-          <p class="journal-eyebrow">NOTES, NOT PRESS RELEASES</p>
-          <h2 id="journal-title"><span data-zh="把实验写清楚，" data-en="Write the experiment clearly,">把实验写清楚，</span><br><span data-zh="包括没成功的部分。" data-en="including what did not work.">包括没成功的部分。</span></h2>
-          <p data-zh="这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。" data-en="Working notes on models, data and agents: constraints, evidence, failed attempts and reproducible paths. Not press releases, and not only the successful final page.">这里记录模型、数据与 Agent 项目背后的真实过程：约束、证据、失败方案和复现路径。不是项目新闻稿，也不只展示成功的最后一页。</p>
-          <a class="underlined-link" href="blog/" data-zh="进入博客 →" data-en="Visit the blog →">进入博客 →</a>
-          <a class="underlined-link" href="blog/fiction/" style="margin-left:20px" data-zh="小说与创作 →" data-en="Read fiction →">小说与创作 →</a>
-        </div>
-        <a class="featured-note reveal" href="blog/full-duplex-voice-assistant/en.html" data-href-zh="blog/full-duplex-voice-assistant/" data-href-en="blog/full-duplex-voice-assistant/en.html">
-          <div class="note-topline"><span>FIELD NOTE 009</span><time datetime="2026-12-30">2026.12.30</time></div>
-          <div class="note-art" aria-hidden="true">
-            <svg viewBox="0 0 420 150">
-              <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M24 78h25l16-36 23 70 25-94 26 110 25-78 26 45 25-55 26 76 25-60 25 40 25-55 25 37h38"/>
-                <path d="M177 25c18-12 48-12 66 0M191 12c12-6 30-6 42 0M184 139h52"/>
-                <circle cx="24" cy="78" r="5"/><circle cx="344" cy="78" r="5"/>
-              </g>
-            </svg>
-            <span>4GB</span>
-          </div>
-          <h3 data-zh="我用 4GB 显卡做了一个真正可打断的全双工语音助手" data-en="A genuinely interruptible full-duplex voice assistant on a 4GB GPU">我用 4GB 显卡做了一个真正可打断的全双工语音助手</h3>
-          <p data-zh="打断世代、播放确认历史、AEC 播放参考，以及低显存下的完整语音链路验收。" data-en="Interruption generations, playback-confirmed history, AEC references and acceptance of a complete voice path within a small VRAM budget.">打断世代、播放确认历史、AEC 播放参考，以及低显存下的完整语音链路验收。</p>
-          <div class="note-footer"><span>FULL DUPLEX · REAL-TIME SYSTEMS</span><span data-zh="约 25 分钟 →" data-en="25 min read →">约 25 分钟 →</span></div>
         </a>
       </div>
     </section>
